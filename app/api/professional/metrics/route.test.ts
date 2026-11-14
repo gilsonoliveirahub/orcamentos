@@ -12,6 +12,7 @@ function chainable(result: unknown, inSpy?: (args: unknown[]) => void) {
     in: (...args: unknown[]) => { inSpy?.(args); return obj },
     gte: () => obj,
     lte: () => obj,
+    range: () => obj,
     maybeSingle: async () => result,
     single: async () => result,
     then: (resolve: (v: unknown) => void) => resolve(result),

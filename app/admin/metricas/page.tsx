@@ -76,11 +76,15 @@ function daysAgoStr(days: number) {
 
 // Atalhos de período — todos terminam sempre hoje; "Hoje" cobre só o dia
 // atual (from === to). Não substituem os campos De/Até, só os pré-preenchem.
+// "Todo o período" usa days: null → from fica vazio, o que a API trata como
+// "sem limite inferior" (ver app/api/admin/metrics/route.ts e
+// lib/metrics.ts fetchMetricsRows), não os últimos 90 dias.
 const PERIOD_PRESETS = [
   { label: 'Hoje', days: 0 },
   { label: '7 dias', days: 7 },
   { label: '30 dias', days: 30 },
   { label: '90 dias', days: 90 },
+  { label: 'Todo o período', days: null },
 ] as const
 
 export default function AdminMetricasPage() {
@@ -177,7 +181,7 @@ export default function AdminMetricasPage() {
         {/* Períodos rápidos — só pré-preenchem De/Até, continuam editáveis à mão */}
         <div className="flex flex-wrap gap-2">
           {PERIOD_PRESETS.map(p => {
-            const presetFrom = daysAgoStr(p.days)
+            const presetFrom = p.days === null ? '' : daysAgoStr(p.days)
             const active = from === presetFrom && to === todayStr()
             return (
               <button key={p.label} onClick={() => { setFrom(presetFrom); setTo(todayStr()) }}
@@ -190,6 +194,11 @@ export default function AdminMetricasPage() {
             )
           })}
         </div>
+        {from === '' && (
+          <p className="text-xs text-gray-600 -mt-1">
+            «Todo o período» mostra o histórico completo disponível (resumos diários têm retenção de 24 meses). Os blocos &quot;Área profissional&quot;, &quot;Site&quot; e &quot;Campanhas (UTM)&quot; continuam limitados aos últimos 90 dias — esses eventos individuais não ficam guardados mais tempo.
+          </p>
+        )}
 
         {/* Filtros */}
         <div className="rounded-2xl p-4 flex flex-wrap gap-3 items-end" style={kpiStyle}>

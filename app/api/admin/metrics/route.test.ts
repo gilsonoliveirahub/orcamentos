@@ -18,6 +18,7 @@ function chainable(result: unknown) {
     lt: () => obj,
     is: () => obj,
     not: () => obj,
+    range: () => obj,
     maybeSingle: async () => result,
     single: async () => result,
     then: (resolve: (v: unknown) => void) => resolve(result),

@@ -24,26 +24,55 @@ export type MetricsFilters = {
   source?: 'pessoal' | 'marketplace'
 }
 
+// O Supabase/PostgREST deste projeto devolve no máximo PAGE_SIZE linhas por
+// pedido (limite de página do lado do servidor) — sem paginação explícita,
+// qualquer consulta que ultrapasse isto fica silenciosamente truncada, sem
+// erro. Importa principalmente para "Todo o período": analytics_daily_summary
+// tem retenção de 24 meses e cresce com dias × profissionais × tipo de evento
+// × origem × canal, pelo que ultrapassa PAGE_SIZE com facilidade num
+// histórico longo.
+const PAGE_SIZE = 1000
+
+async function fetchAllPages<T>(
+  buildPage: (rangeFrom: number, rangeTo: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = []
+  let page = 0
+  while (true) {
+    const rangeFrom = page * PAGE_SIZE
+    const rangeTo = rangeFrom + PAGE_SIZE - 1
+    const { data, error } = await buildPage(rangeFrom, rangeTo)
+    if (error) throw new Error(error.message)
+    const batch = data || []
+    rows.push(...batch)
+    if (batch.length < PAGE_SIZE) break
+    page += 1
+  }
+  return rows
+}
+
 export async function fetchMetricsRows(filters: MetricsFilters): Promise<{
   summaryRows: DailySummaryRow[]
   uniqueRows: DailyUniqueVisitorsRow[]
 }> {
-  let summaryQuery = supabaseAdmin.from('analytics_daily_summary').select('*')
-  if (filters.from) summaryQuery = summaryQuery.gte('day', filters.from)
-  if (filters.to) summaryQuery = summaryQuery.lte('day', filters.to)
-  if (filters.source) summaryQuery = summaryQuery.eq('source', filters.source)
-  if (filters.professionalIds) summaryQuery = summaryQuery.in('professional_id', filters.professionalIds)
-  const { data: summaryRows, error: summaryError } = await summaryQuery
-  if (summaryError) throw new Error(summaryError.message)
+  const summaryRows = await fetchAllPages<DailySummaryRow>((rangeFrom, rangeTo) => {
+    let q = supabaseAdmin.from('analytics_daily_summary').select('*')
+    if (filters.from) q = q.gte('day', filters.from)
+    if (filters.to) q = q.lte('day', filters.to)
+    if (filters.source) q = q.eq('source', filters.source)
+    if (filters.professionalIds) q = q.in('professional_id', filters.professionalIds)
+    return q.range(rangeFrom, rangeTo)
+  })
 
-  let uniqueQuery = supabaseAdmin.from('analytics_daily_unique_visitors').select('*')
-  if (filters.from) uniqueQuery = uniqueQuery.gte('day', filters.from)
-  if (filters.to) uniqueQuery = uniqueQuery.lte('day', filters.to)
-  if (filters.professionalIds) uniqueQuery = uniqueQuery.in('professional_id', filters.professionalIds)
-  const { data: uniqueRows, error: uniqueError } = await uniqueQuery
-  if (uniqueError) throw new Error(uniqueError.message)
+  const uniqueRows = await fetchAllPages<DailyUniqueVisitorsRow>((rangeFrom, rangeTo) => {
+    let q = supabaseAdmin.from('analytics_daily_unique_visitors').select('*')
+    if (filters.from) q = q.gte('day', filters.from)
+    if (filters.to) q = q.lte('day', filters.to)
+    if (filters.professionalIds) q = q.in('professional_id', filters.professionalIds)
+    return q.range(rangeFrom, rangeTo)
+  })
 
-  return { summaryRows: (summaryRows as DailySummaryRow[]) || [], uniqueRows: (uniqueRows as DailyUniqueVisitorsRow[]) || [] }
+  return { summaryRows, uniqueRows }
 }
 
 /** Soma event_count por tipo de evento. Seguro somar — não é contagem de visitantes. */
@@ -111,25 +140,26 @@ export async function fetchNullProfessionalBucketTotals(filters: { from?: string
   area_profissional: NullProfessionalBucketTotals
   site: NullProfessionalBucketTotals
 }> {
-  let query = supabaseAdmin
-    .from('analytics_events')
-    .select('event_type, path, visitor_hash')
-    .is('professional_id', null)
-  if (filters.from) query = query.gte('created_at', `${filters.from}T00:00:00.000Z`)
-  if (filters.to) {
-    const toExclusive = new Date(`${filters.to}T00:00:00.000Z`)
-    toExclusive.setUTCDate(toExclusive.getUTCDate() + 1)
-    query = query.lt('created_at', toExclusive.toISOString())
-  }
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
+  const data = await fetchAllPages<{ event_type: string; path: string; visitor_hash: string }>((rangeFrom, rangeTo) => {
+    let query = supabaseAdmin
+      .from('analytics_events')
+      .select('event_type, path, visitor_hash')
+      .is('professional_id', null)
+    if (filters.from) query = query.gte('created_at', `${filters.from}T00:00:00.000Z`)
+    if (filters.to) {
+      const toExclusive = new Date(`${filters.to}T00:00:00.000Z`)
+      toExclusive.setUTCDate(toExclusive.getUTCDate() + 1)
+      query = query.lt('created_at', toExclusive.toISOString())
+    }
+    return query.range(rangeFrom, rangeTo)
+  })
 
   const empty = (): NullProfessionalBucketTotals =>
     ({ ...Object.fromEntries(EVENT_TYPES.map(t => [t, 0])), unique_visitors: 0 }) as NullProfessionalBucketTotals
   const totals: Record<NullProfessionalBucket, NullProfessionalBucketTotals> = { area_profissional: empty(), site: empty() }
   const visitors: Record<NullProfessionalBucket, Set<string>> = { area_profissional: new Set(), site: new Set() }
 
-  for (const row of (data || []) as { event_type: string; path: string; visitor_hash: string }[]) {
+  for (const row of data) {
     if (!(EVENT_TYPES as readonly string[]).includes(row.event_type)) continue
     const bucket = classifyNullProfessionalPath(row.path)
     totals[bucket][row.event_type as AnalyticsEventType] += 1
@@ -206,25 +236,27 @@ export type UtmCampaignRow = {
  * mesma campanha, mas não garantidamente únicos se a UTM for reutilizada
  * com fontes diferentes).
  */
-export async function fetchUtmCampaignTotals(filters: { from?: string; to?: string; professionalIds?: string[] | null }): Promise<UtmCampaignRow[]> {
-  let query = supabaseAdmin
-    .from('analytics_events')
-    .select('event_type, utm_campaign, utm_source, utm_medium, visitor_hash, professional_id')
-    .not('utm_campaign', 'is', null)
-  if (filters.from) query = query.gte('created_at', `${filters.from}T00:00:00.000Z`)
-  if (filters.to) {
-    const toExclusive = new Date(`${filters.to}T00:00:00.000Z`)
-    toExclusive.setUTCDate(toExclusive.getUTCDate() + 1)
-    query = query.lt('created_at', toExclusive.toISOString())
-  }
-  if (filters.professionalIds) query = query.in('professional_id', filters.professionalIds)
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
+type UtmEventRow = { event_type: string; utm_campaign: string; utm_source: string | null; utm_medium: string | null; visitor_hash: string }
 
-  type Row = { event_type: string; utm_campaign: string; utm_source: string | null; utm_medium: string | null; visitor_hash: string }
+export async function fetchUtmCampaignTotals(filters: { from?: string; to?: string; professionalIds?: string[] | null }): Promise<UtmCampaignRow[]> {
+  const data = await fetchAllPages<UtmEventRow>((rangeFrom, rangeTo) => {
+    let query = supabaseAdmin
+      .from('analytics_events')
+      .select('event_type, utm_campaign, utm_source, utm_medium, visitor_hash, professional_id')
+      .not('utm_campaign', 'is', null)
+    if (filters.from) query = query.gte('created_at', `${filters.from}T00:00:00.000Z`)
+    if (filters.to) {
+      const toExclusive = new Date(`${filters.to}T00:00:00.000Z`)
+      toExclusive.setUTCDate(toExclusive.getUTCDate() + 1)
+      query = query.lt('created_at', toExclusive.toISOString())
+    }
+    if (filters.professionalIds) query = query.in('professional_id', filters.professionalIds)
+    return query.range(rangeFrom, rangeTo)
+  })
+
   const byCampaign = new Map<string, { utm_source: string | null; utm_medium: string | null; counts: Record<string, number>; visitors: Set<string> }>()
 
-  for (const row of (data || []) as Row[]) {
+  for (const row of data) {
     if (!(EVENT_TYPES as readonly string[]).includes(row.event_type)) continue
     let entry = byCampaign.get(row.utm_campaign)
     if (!entry) {

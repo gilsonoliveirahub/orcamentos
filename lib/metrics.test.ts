@@ -100,9 +100,13 @@ describe('fetchNullProfessionalBucketTotals', () => {
   beforeEach(() => vi.resetModules())
   afterEach(() => { vi.restoreAllMocks(); vi.doUnmock('@/lib/supabase-admin') })
 
+  // Qualquer método de filtro (is/gte/lt/range/...) devolve o próprio
+  // terminal — simula a cadeia encadeável do Supabase e cobre a paginação
+  // (.range()) acrescentada em fetchNullProfessionalBucketTotals.
   function eventsChain(data: unknown) {
-    const terminal = { then: (resolve: (v: unknown) => void) => resolve({ data, error: null }) }
-    return { select: () => ({ is: () => ({ gte: () => ({ lt: () => terminal }), lt: () => terminal, ...terminal }) }) }
+    const terminal: Record<string, unknown> = { then: (resolve: (v: unknown) => void) => resolve({ data, error: null }) }
+    for (const m of ['is', 'gte', 'lt', 'range']) terminal[m] = () => terminal
+    return { select: () => terminal }
   }
 
   it('separa área profissional (/comecar, /juntar, /exclusivo, registo de profissional) do site geral, só entre linhas professional_id null', async () => {
@@ -149,7 +153,7 @@ describe('fetchNullProfessionalBucketTotals', () => {
   it('propaga o erro do Supabase em vez de devolver dados parciais silenciosamente', async () => {
     vi.doMock('@/lib/supabase-admin', () => ({
       supabaseAdmin: {
-        from: () => ({ select: () => ({ is: () => ({ then: (resolve: (v: unknown) => void) => resolve({ data: null, error: { message: 'timeout' } }) }) }) }),
+        from: () => ({ select: () => ({ is: () => ({ range: () => ({ then: (resolve: (v: unknown) => void) => resolve({ data: null, error: { message: 'timeout' } }) }) }) }) }),
       },
     }))
     const { fetchNullProfessionalBucketTotals } = await import('./metrics')
@@ -161,9 +165,12 @@ describe('fetchUtmCampaignTotals', () => {
   beforeEach(() => vi.resetModules())
   afterEach(() => { vi.restoreAllMocks(); vi.doUnmock('@/lib/supabase-admin') })
 
+  // Mesma lógica de eventsChain acima — qualquer filtro (not/gte/lt/in/range)
+  // devolve o próprio terminal.
   function eventsChain(data: unknown) {
-    const terminal = { then: (resolve: (v: unknown) => void) => resolve({ data, error: null }) }
-    return { select: () => ({ not: () => ({ gte: () => ({ lt: () => ({ in: () => terminal, ...terminal }) }), in: () => terminal, ...terminal }) }) }
+    const terminal: Record<string, unknown> = { then: (resolve: (v: unknown) => void) => resolve({ data, error: null }) }
+    for (const m of ['not', 'gte', 'lt', 'in', 'range']) terminal[m] = () => terminal
+    return { select: () => terminal }
   }
 
   it('agrupa por utm_campaign, conta eventos por tipo e visitantes únicos, calcula conversão', async () => {
@@ -234,11 +241,69 @@ describe('fetchUtmCampaignTotals', () => {
   it('propaga o erro do Supabase em vez de devolver dados parciais silenciosamente', async () => {
     vi.doMock('@/lib/supabase-admin', () => ({
       supabaseAdmin: {
-        from: () => ({ select: () => ({ not: () => ({ then: (resolve: (v: unknown) => void) => resolve({ data: null, error: { message: 'timeout' } }) }) }) }),
+        from: () => ({ select: () => ({ not: () => ({ range: () => ({ then: (resolve: (v: unknown) => void) => resolve({ data: null, error: { message: 'timeout' } }) }) }) }) }),
       },
     }))
     const { fetchUtmCampaignTotals } = await import('./metrics')
     await expect(fetchUtmCampaignTotals({})).rejects.toThrow('timeout')
+  })
+})
+
+describe('fetchMetricsRows — paginação ("Todo o período" não pode truncar o histórico)', () => {
+  beforeEach(() => vi.resetModules())
+  afterEach(() => { vi.restoreAllMocks(); vi.doUnmock('@/lib/supabase-admin') })
+
+  // Simula o limite de página do Supabase/PostgREST (PAGE_SIZE linhas por
+  // resposta, sem paginação explícita) — só devolve a fatia pedida por
+  // .range(), tal como o servidor real.
+  function rangeAwareChain(allRows: unknown[]) {
+    let bounds: [number, number] | null = null
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      gte: () => chain,
+      lte: () => chain,
+      eq: () => chain,
+      in: () => chain,
+      range: (from: number, to: number) => { bounds = [from, to]; return chain },
+      then: (resolve: (v: unknown) => void) => {
+        const slice = bounds ? allRows.slice(bounds[0], bounds[1] + 1) : allRows
+        resolve({ data: slice, error: null })
+      },
+    }
+    return chain
+  }
+
+  it('soma o total histórico completo mesmo quando ultrapassa o limite de página do Supabase (1000 linhas)', async () => {
+    const TOTAL_SUMMARY_ROWS = 1500
+    const summaryRows = Array.from({ length: TOTAL_SUMMARY_ROWS }, (_, i) =>
+      row({ day: `202${i % 4}-0${(i % 9) + 1}-01`, event_count: 1 })
+    )
+    const TOTAL_UNIQUE_ROWS = 1200
+    const uniqueRows: DailyUniqueVisitorsRow[] = Array.from({ length: TOTAL_UNIQUE_ROWS }, (_, i) => ({
+      day: `202${i % 4}-0${(i % 9) + 1}-01`,
+      professional_id: null,
+      unique_visitors: 1,
+    }))
+
+    vi.doMock('@/lib/supabase-admin', () => ({
+      supabaseAdmin: {
+        from: (table: string) => {
+          if (table === 'analytics_daily_summary') return rangeAwareChain(summaryRows)
+          if (table === 'analytics_daily_unique_visitors') return rangeAwareChain(uniqueRows)
+          throw new Error(`tabela inesperada: ${table}`)
+        },
+      },
+    }))
+
+    const { fetchMetricsRows, computeTotals } = await import('./metrics')
+    const { summaryRows: result, uniqueRows: uniqueResult } = await fetchMetricsRows({})
+
+    // Sem paginação explícita, isto ficaria truncado em 1000 linhas — a
+    // asserção abaixo falha se a página por omissão do Supabase voltar a
+    // cortar o resultado.
+    expect(result).toHaveLength(TOTAL_SUMMARY_ROWS)
+    expect(uniqueResult).toHaveLength(TOTAL_UNIQUE_ROWS)
+    expect(computeTotals(result).page_view).toBe(TOTAL_SUMMARY_ROWS)
   })
 })
 
