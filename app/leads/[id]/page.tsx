@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { ArrowLeft, Phone, MessageCircle, Copy, Check, Euro, RefreshCw, FileDown, X, ChevronLeft, ChevronRight, ImageIcon, CheckCircle2, Star, Clock, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, Phone, MessageCircle, Copy, Check, Euro, RefreshCw, FileDown, X, ChevronLeft, ChevronRight, ImageIcon, CheckCircle2, Star, Clock, AlertTriangle, Receipt } from 'lucide-react'
 import { useParams, useRouter } from 'next/navigation'
 import { PROFESSIONS, getProfessionPricingType, getLeadSpecialty } from '@/lib/professions'
 import ClosedValueModal from '@/components/ClosedValueModal'
 import CompleteJobModal from '@/components/CompleteJobModal'
 import { computeLeadCompleteness } from '@/lib/lead-completeness'
 import { summarizeMedia } from '@/lib/media-summary'
+import { classifyMateriais } from '@/lib/vat-pt'
 
 // Legacy paint fields
 const PAINT_LABELS: Record<string, string> = {
@@ -59,6 +60,24 @@ export default function LeadDetail() {
   const [settingManualValue, setSettingManualValue] = useState(false)
   const [, startTransition] = useTransition()
 
+  // Calculadora de IVA do orçamento final (2026-12-23) — mão de
+  // obra/materiais antes de IVA, confirmados pelo profissional; a taxa de
+  // 6% só fica disponível depois de confirmar que a obra cumpre a verba
+  // 2.27 (ver lib/vat-pt.ts e app/api/quote/vat). Nunca para profissionais
+  // isentos (art. 53.º) — esses não mostram esta calculadora.
+  const [vatMaoObraInput, setVatMaoObraInput] = useState('')
+  const [vatMateriaisInput, setVatMateriaisInput] = useState('')
+  const [vatVerba227, setVatVerba227] = useState(false)
+  const [vatRateUnica, setVatRateUnica] = useState<6 | 23>(23)
+  const [vatRateMaoObra, setVatRateMaoObra] = useState<6 | 23>(23)
+  // Taxa dos materiais, acima de 20% (modo discriminado) — nunca fixada a
+  // 23% pela aplicação: Informação Vinculativa n.º 21328 da AT diz que cada
+  // material fica sujeito "à taxa que lhe corresponda", decidida pelo
+  // profissional consoante o que está a aplicar (ver lib/vat-pt.ts).
+  const [vatRateMateriais, setVatRateMateriais] = useState<6 | 23>(23)
+  const [savingVat, setSavingVat] = useState(false)
+  const [vatSeeded, setVatSeeded] = useState(false)
+
   async function loadData() {
     // Sem pré-verificação de plano aqui de propósito: um profissional em
     // trial (equivalente a Starter) ou inactive com este lead já autorizado
@@ -94,6 +113,56 @@ export default function LeadDetail() {
   }
 
   useEffect(() => { startTransition(() => { loadData() }) }, [id])
+
+  // Preenche a calculadora de IVA com o que já estiver guardado no
+  // orçamento — só uma vez por carregamento (nunca a cada render, para não
+  // apagar o que o profissional está a escrever).
+  useEffect(() => {
+    if (quote && !vatSeeded) {
+      if (quote.valor_mao_obra != null) setVatMaoObraInput(String(quote.valor_mao_obra))
+      if (quote.valor_materiais != null) setVatMateriaisInput(String(quote.valor_materiais))
+      if (quote.verba_227_confirmed) setVatVerba227(true)
+      if (quote.vat_rate_unica) setVatRateUnica(quote.vat_rate_unica)
+      if (quote.vat_rate_mao_obra) setVatRateMaoObra(quote.vat_rate_mao_obra)
+      if (quote.vat_rate_materiais) setVatRateMateriais(quote.vat_rate_materiais)
+      setVatSeeded(true)
+    }
+  }, [quote, vatSeeded])
+
+  const vatClassification = classifyMateriais(parseFloat(vatMaoObraInput) || 0, parseFloat(vatMateriaisInput) || 0)
+
+  async function handleConfirmVat() {
+    setSavingVat(true)
+    setActionError('')
+    const mo = parseFloat(vatMaoObraInput) || 0
+    const mat = parseFloat(vatMateriaisInput) || 0
+    const classification = classifyMateriais(mo, mat)
+    const mode = classification?.band === 'acima_20' ? 'discriminado' : 'taxa_unica'
+    const payload: Record<string, unknown> = {
+      lead_id: id,
+      mode,
+      valor_mao_obra: mo,
+      valor_materiais: mat,
+      verba_227_confirmed: vatVerba227,
+    }
+    if (mode === 'taxa_unica') {
+      payload.rate_unica = vatRateUnica
+    } else {
+      payload.rate_mao_obra = vatRateMaoObra
+      payload.rate_materiais = vatRateMateriais
+    }
+    const res = await fetch('/api/quote/vat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      setActionError(data.message || data.error || 'Não foi possível confirmar o IVA.')
+    }
+    await loadData()
+    setSavingVat(false)
+  }
 
   async function handleGenerateQuote() {
     setGenerating(true)
@@ -574,6 +643,132 @@ export default function LeadDetail() {
             </div>
             {quote?.horas_estimadas != null && (
               <p className="text-xs text-gray-600 mt-3">Última estimativa: {quote.horas_estimadas}h → €{quote.valor_final}</p>
+            )}
+          </div>
+        )}
+
+        {/* Calculadora de IVA do orçamento final (2026-12-23) — nunca para
+            contas isentas (art. 53.º, facto da conta toda, mostrado como
+            badge) nem antes de o profissional escolher o enquadramento em
+            /config (vat_regime null): nesse caso só aparece o aviso para
+            não presumir isenção nem tributação. */}
+        {lead.professionals?.vat_regime === 'isento_art53' && (
+          <div className="rounded-2xl p-5 flex items-center gap-3" style={cardStyle}>
+            <Receipt size={18} className="text-emerald-400 flex-shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-white">Isento de IVA</p>
+              <p className="text-xs text-gray-500">Artigo 53.º do CIVA — nada a calcular neste orçamento.</p>
+            </div>
+          </div>
+        )}
+
+        {!lead.professionals?.vat_regime && (
+          <div className="rounded-2xl p-5" style={cardStyle}>
+            <h2 className="text-sm font-bold text-gray-400 mb-2 flex items-center gap-2"><Receipt size={14} /> IVA</h2>
+            <p className="text-xs text-gray-500">
+              Ainda não configuraste o teu enquadramento de IVA.{' '}
+              <a href="/config" className="font-semibold" style={{ color: '#818cf8' }}>Configura em Configurações</a> para a calculadora aparecer aqui.
+            </p>
+          </div>
+        )}
+
+        {lead.professionals?.vat_regime === 'tributavel' && (
+          <div className="rounded-2xl p-5" style={cardStyle}>
+            <h2 className="text-sm font-bold text-gray-400 mb-3 flex items-center gap-2"><Receipt size={14} /> Calculadora de IVA — orçamento final</h2>
+            <p className="text-xs text-gray-600 mb-4">
+              Indica a mão de obra e os materiais incorporados que fornece, antes de IVA. O cliente nunca é questionado sobre isto.
+            </p>
+
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="text-xs font-semibold text-gray-500 mb-1.5 block uppercase tracking-wide">Mão de obra</label>
+                <input type="number" min="0" step="1" value={vatMaoObraInput} onChange={e => setVatMaoObraInput(e.target.value)}
+                  placeholder="ex: 800" className="w-full rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-500 mb-1.5 block uppercase tracking-wide">Materiais incorporados</label>
+                <input type="number" min="0" step="1" value={vatMateriaisInput} onChange={e => setVatMateriaisInput(e.target.value)}
+                  placeholder="ex: 200" className="w-full rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }} />
+              </div>
+            </div>
+
+            {vatClassification && (
+              <p className="text-xs mb-3" style={{ color: vatClassification.band === 'acima_20' ? '#fbbf24' : '#34d399' }}>
+                Materiais: {vatClassification.pct.toFixed(1)}% do total antes de IVA —{' '}
+                {vatClassification.band === 'ate_20'
+                  ? 'até 20%, pode aplicar uma taxa única à totalidade, se a obra cumprir a verba 2.27.'
+                  : 'acima de 20%, tem de discriminar mão de obra e materiais com taxas diferentes (materiais vão sempre a 23%).'}
+              </p>
+            )}
+
+            <label className="flex items-center gap-2 mb-4 cursor-pointer select-none">
+              <input type="checkbox" checked={vatVerba227} onChange={e => setVatVerba227(e.target.checked)}
+                className="w-4 h-4 rounded" />
+              <span className="text-xs text-gray-400">Confirmo que esta obra cumpre as condições da verba 2.27 da Lista I do CIVA (ex: conservação/reabilitação de imóvel habitacional, não é construção nova)</span>
+            </label>
+
+            {(!vatClassification || vatClassification.band === 'ate_20') ? (
+              <div className="flex gap-2 mb-4">
+                {([23, 6] as const).map(rate => (
+                  <button key={rate} onClick={() => setVatRateUnica(rate)}
+                    disabled={rate === 6 && !vatVerba227}
+                    className="flex-1 px-3 py-2.5 rounded-xl text-sm font-bold transition-all disabled:opacity-30"
+                    style={vatRateUnica === rate
+                      ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: 'white' }
+                      : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: '#9ca3af' }}>
+                    Taxa única {rate}%
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2 mb-4">
+                <div className="flex gap-2 items-center">
+                  <span className="text-xs text-gray-500 w-24 flex-shrink-0">Mão de obra:</span>
+                  {([23, 6] as const).map(rate => (
+                    <button key={rate} onClick={() => setVatRateMaoObra(rate)}
+                      disabled={rate === 6 && !vatVerba227}
+                      className="px-3 py-2 rounded-xl text-sm font-bold transition-all disabled:opacity-30"
+                      style={vatRateMaoObra === rate
+                        ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: 'white' }
+                        : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: '#9ca3af' }}>
+                      {rate}%
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2 items-center">
+                  <span className="text-xs text-gray-500 w-24 flex-shrink-0">Materiais:</span>
+                  {([23, 6] as const).map(rate => (
+                    <button key={rate} onClick={() => setVatRateMateriais(rate)}
+                      disabled={rate === 6 && !vatVerba227}
+                      className="px-3 py-2 rounded-xl text-sm font-bold transition-all disabled:opacity-30"
+                      style={vatRateMateriais === rate
+                        ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: 'white' }
+                        : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: '#9ca3af' }}>
+                      {rate}%
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-600">Cada material fica sujeito à taxa que lhe corresponder — não é sempre 23%, decide consoante o que está a aplicar.</p>
+              </div>
+            )}
+
+            <button onClick={handleConfirmVat} disabled={savingVat || !vatClassification}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm text-white transition-all"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', opacity: savingVat || !vatClassification ? 0.6 : 1 }}>
+              {savingVat ? 'A guardar...' : 'Confirmar enquadramento de IVA'}
+            </button>
+
+            {quote?.vat_confirmed_at && (
+              <div className="mt-4 pt-4 text-sm" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                <p className="text-gray-400">
+                  Subtotal: €{(quote.valor_mao_obra ?? 0) + (quote.valor_materiais ?? 0)} ·{' '}
+                  {quote.vat_final_mode === 'taxa_unica'
+                    ? `IVA (${quote.vat_rate_unica}%)`
+                    : `IVA mão de obra (${quote.vat_rate_mao_obra}%) + materiais (${quote.vat_rate_materiais}%)`}
+                </p>
+              </div>
             )}
           </div>
         )}

@@ -70,6 +70,27 @@ export default function ConfigPage() {
     setProfessional((prev: any) => ({ ...prev, [key]: value }))
   }
 
+  // Enquadramento de IVA (2026-12-23) — conta inteira, não por
+  // especialidade: a isenção do artigo 53.º do CIVA e "os meus preços
+  // incluem IVA?" são factos do profissional como um todo, nunca por
+  // trabalho. A taxa (6%/23%) de cada obra é decidida à parte, no próprio
+  // orçamento (app/leads/[id]) — nunca aqui, para não cair na tentação de
+  // fixar uma taxa fixa por especialidade (ver lib/vat-pt.ts).
+  function handleVatRegimeChange(value: 'isento_art53' | 'tributavel') {
+    setProfessional((prev: any) => ({
+      ...prev,
+      vat_regime: value,
+      // Mudar para isento limpa a resposta de "inclui IVA?" — deixou de
+      // fazer sentido e não queremos arrastar um valor antigo sem
+      // significado para a próxima vez que voltar a ser tributável.
+      vat_prices_include_tax: value === 'isento_art53' ? null : prev.vat_prices_include_tax,
+    }))
+  }
+
+  function handleVatIncludeTaxChange(value: boolean) {
+    setProfessional((prev: any) => ({ ...prev, vat_prices_include_tax: value }))
+  }
+
   function handlePricingChange(sub: string, field: string, value: string) {
     setPricingDraft((prev) => ({
       ...prev,
@@ -91,7 +112,12 @@ export default function ConfigPage() {
     // devolveu erro em nenhuma das escritas.
     const { error: profError } = await supabase
       .from('professionals')
-      .update({ name: professional.name, phone: professional.phone })
+      .update({
+        name: professional.name,
+        phone: professional.phone,
+        vat_regime: professional.vat_regime ?? null,
+        vat_prices_include_tax: professional.vat_regime === 'tributavel' ? (professional.vat_prices_include_tax ?? null) : null,
+      })
       .eq('id', professional.id)
 
     // Uma linha para a especialidade geral + uma por cada subserviço do
@@ -185,6 +211,63 @@ export default function ConfigPage() {
             <input value={professional.phone || ''} onChange={e => handleProfessionalChange('phone', e.target.value)}
               placeholder="351912345678" className={inp} style={ist} />
           </div>
+        </div>
+
+        {/* Enquadramento de IVA (2026-12-23) — conta inteira, nunca por
+            especialidade; a taxa de cada obra concreta (6%/23%) é decidida
+            no orçamento, não aqui (ver lib/vat-pt.ts). Sem escolha feita
+            (vat_regime null), a estimativa inicial ao cliente e o orçamento
+            final mostram sempre "IVA a confirmar" — nunca assumimos
+            isenção nem IVA incluído por omissão. */}
+        <div className="rounded-2xl p-5 space-y-4" style={card}>
+          <h2 className="font-black text-white text-sm">Enquadramento de IVA</h2>
+          <p className="text-xs text-gray-500">
+            Isto aplica-se ao IVA dos SEUS serviços (nada a ver com o IVA da subscrição FaçoPorTi). Nunca é assumido automaticamente — enquanto não escolher, as estimativas mostram &quot;IVA a confirmar&quot;.
+          </p>
+          <div className="space-y-2">
+            {[
+              { value: 'isento_art53', label: 'Isento ao abrigo do artigo 53.º do CIVA' },
+              { value: 'tributavel', label: 'Cobro IVA' },
+            ].map(opt => (
+              <button
+                key={opt.value}
+                onClick={() => handleVatRegimeChange(opt.value as 'isento_art53' | 'tributavel')}
+                className="w-full text-left px-4 py-3 rounded-xl text-sm font-semibold transition-all"
+                style={professional.vat_regime === opt.value
+                  ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: 'white' }
+                  : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: '#9ca3af' }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {professional.vat_regime === 'tributavel' && (
+            <div className="pt-2" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+              <label className="block text-sm font-semibold text-gray-300 mb-2 mt-3">Os preços que configuro abaixo já incluem IVA?</label>
+              <div className="flex gap-2">
+                {[{ value: true, label: 'Sim, já incluem' }, { value: false, label: 'Não, acresce IVA' }].map(opt => (
+                  <button
+                    key={String(opt.value)}
+                    onClick={() => handleVatIncludeTaxChange(opt.value)}
+                    className="flex-1 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all"
+                    style={professional.vat_prices_include_tax === opt.value
+                      ? { background: 'rgba(99,102,241,0.25)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.4)' }
+                      : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: '#9ca3af' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {professional.vat_prices_include_tax == null && (
+                <p className="text-xs text-amber-500 mt-2">Por confirmar — escolha uma opção para a estimativa deixar de dizer &quot;a confirmar&quot;.</p>
+              )}
+            </div>
+          )}
+
+          <p className="text-xs text-gray-600">
+            A taxa aplicável (6% ou 23%) depende da obra em concreto e é decidida no orçamento de cada pedido, não aqui.
+          </p>
         </div>
 
         {/* P1/P3 (2026-09-18): seletor de especialidade — só aparece quando a

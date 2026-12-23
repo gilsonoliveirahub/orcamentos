@@ -235,6 +235,13 @@ export default function ProfessionalPublicPage() {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  // Estimativa inicial em PDF — exclusiva do link pessoal de um profissional
+  // Pro (decisão de negócio, 2026-12-23; ver app/api/leads/initial-estimate).
+  // 'idle' nunca chega a aparecer no ecrã de confirmação: ou nem se chama
+  // (lead do marketplace) ou passa logo a 'loading' em handleSubmit.
+  const [estimateState, setEstimateState] = useState<'idle' | 'loading' | 'ready' | 'unavailable' | 'error'>('idle')
+  const [estimateData, setEstimateData] = useState<any>(null)
+  const createdLeadIdRef = useRef<string | null>(null)
   const [selectedSpecialty, setSelectedSpecialty] = useState<string | null>(null)
   const [showAvaliarModal, setShowAvaliarModal] = useState(false)
 
@@ -393,6 +400,31 @@ export default function ProfessionalPublicPage() {
     setStep(s => s + 1)
   }
 
+  // Nunca re-submete o pedido — só volta a chamar esta rota idempotente
+  // (write-once no servidor, ver app/api/leads/initial-estimate) com o
+  // mesmo lead_id já criado. Usado tanto logo após a submissão como no
+  // botão "Tentar novamente" se a primeira chamada falhar.
+  async function loadInitialEstimate(leadId: string) {
+    setEstimateState('loading')
+    try {
+      const res = await fetch('/api/leads/initial-estimate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id: leadId }),
+      })
+      if (!res.ok) throw new Error('Falha ao preparar a estimativa')
+      const { estimate } = await res.json()
+      if (estimate?.available) {
+        setEstimateData(estimate)
+        setEstimateState('ready')
+      } else {
+        setEstimateState('unavailable')
+      }
+    } catch {
+      setEstimateState('error')
+    }
+  }
+
   async function handleSubmit() {
     if (submitting) return
     setSubmitting(true)
@@ -471,6 +503,18 @@ export default function ProfessionalPublicPage() {
       // `await fetch('/api/leads/public', ...)` acima. Nada a fazer aqui.
 
       setSubmitted(true)
+
+      // Estimativa inicial em PDF — só faz sentido para o link pessoal
+      // ('pessoal'; o marketplace nunca a tem, ver app/api/leads/initial-estimate,
+      // que também recusa sozinha se o profissional não for Pro). Chamada à
+      // parte da geração do orçamento do profissional acima (que continua
+      // bloqueada por isLeadAuthorized até o profissional abrir o lead) —
+      // esta é sempre calculável de imediato, porque é o próprio cliente a
+      // receber o seu próprio valor.
+      if (source !== 'marketplace') {
+        createdLeadIdRef.current = lead.id
+        loadInitialEstimate(lead.id)
+      }
     } catch {
       setSubmitError('Não foi possível enviar o pedido. Verifique a sua ligação à internet e tente novamente.')
     } finally {
@@ -488,7 +532,7 @@ export default function ProfessionalPublicPage() {
   )
 
   if (submitted) return (
-    <div className="min-h-screen flex items-center justify-center px-4" style={{ background: '#0a0c1a' }}>
+    <div className="min-h-screen flex items-center justify-center px-4 py-10" style={{ background: '#0a0c1a' }}>
       <div className="text-center max-w-sm">
         <div className="text-6xl mb-4">🎉</div>
         <h1 className="text-2xl font-black text-white mb-2">Pedido enviado!</h1>
@@ -504,7 +548,50 @@ export default function ProfessionalPublicPage() {
         >
           <MessageCircle size={22} /> Falar no WhatsApp
         </a>
-        <p className="text-gray-600 text-xs mt-4">Powered by FaçoPorTi</p>
+
+        {/* Estimativa inicial + PDF — link pessoal de um profissional Pro
+            (ver app/api/leads/initial-estimate). 'idle'/'unavailable' não
+            mostram nada: mantém o ecrã exatamente como era antes para
+            marketplace, planos não-Pro ou especialidades sem preço/fórmula. */}
+        {estimateState === 'loading' && (
+          <div className="mt-6 flex items-center justify-center gap-2 text-sm text-gray-500">
+            <Loader2 size={16} className="animate-spin" /> A preparar a estimativa...
+          </div>
+        )}
+
+        {estimateState === 'error' && (
+          <div className="mt-6 rounded-2xl p-4" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+            <p className="text-sm mb-3" style={{ color: '#f87171' }}>Não foi possível preparar a estimativa agora.</p>
+            <button
+              onClick={() => createdLeadIdRef.current && loadInitialEstimate(createdLeadIdRef.current)}
+              className="text-sm font-bold px-4 py-2 rounded-xl"
+              style={{ background: 'rgba(255,255,255,0.08)', color: 'white' }}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
+        {estimateState === 'ready' && estimateData && (
+          <div className="mt-6 rounded-2xl p-5 text-left" style={{ background: 'rgba(99,102,241,0.08)', border: '1px solid rgba(99,102,241,0.2)' }}>
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 text-center">Estimativa inicial</div>
+            <div className="text-2xl font-black text-center mb-2" style={{ color: '#818cf8' }}>
+              {estimateData.min === estimateData.max ? `€${estimateData.min}` : `€${estimateData.min} – €${estimateData.max}`}
+            </div>
+            <p className="text-xs text-gray-500 text-center mb-1">{estimateData.vat_note}</p>
+            <p className="text-xs text-gray-600 text-center mb-4">O valor final será confirmado pelo profissional.</p>
+            <a
+              href={`/api/leads/${createdLeadIdRef.current}/estimate-pdf`}
+              download
+              className="flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold text-sm text-white transition-all"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            >
+              Descarregar estimativa em PDF
+            </a>
+          </div>
+        )}
+
+        <p className="text-gray-600 text-xs mt-6">Powered by FaçoPorTi</p>
       </div>
     </div>
   )

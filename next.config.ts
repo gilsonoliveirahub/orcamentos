@@ -14,6 +14,19 @@ import type { NextConfig } from "next";
 const SUPABASE_ORIGIN = "https://*.supabase.co";
 const isDev = process.env.NODE_ENV === "development";
 
+// Só em desenvolvimento: se NEXT_PUBLIC_SUPABASE_URL apontar para a stack
+// local (supabase start, nunca um domínio *.supabase.co), o browser do
+// cliente (ProfessionalProfileClient.tsx, chamadas diretas com a anon key)
+// fica sem conseguir contactar essa origem — connect-src/img-src só
+// permitiam 'self' e *.supabase.co, bloqueando em silêncio qualquer
+// chamada à stack local (bug real, encontrado 2026-12-23 ao testar o link
+// pessoal num browser real: página ficava em branco, sem erro visível).
+// Em produção isDev é sempre false, por isso isto nunca muda a política real.
+const localSupabaseOrigin =
+  isDev && process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("supabase.co")
+    ? process.env.NEXT_PUBLIC_SUPABASE_URL
+    : null;
+
 // CSP sem nonce, deliberadamente. Um CSP com nonce por-pedido (a forma
 // "correta"/mais rígida, ver node_modules/next/dist/docs/01-app/02-guides/
 // content-security-policy.md) exige renderização dinâmica em TODAS as
@@ -30,9 +43,9 @@ const cspDirectives = [
   `default-src 'self'`,
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' data: blob: ${SUPABASE_ORIGIN}`,
+  `img-src 'self' data: blob: ${SUPABASE_ORIGIN}${localSupabaseOrigin ? ` ${localSupabaseOrigin}` : ""}`,
   `font-src 'self' data:`,
-  `connect-src 'self' ${SUPABASE_ORIGIN}`,
+  `connect-src 'self' ${SUPABASE_ORIGIN}${localSupabaseOrigin ? ` ${localSupabaseOrigin}` : ""}`,
   `object-src 'none'`,
   `base-uri 'self'`,
   `form-action 'self'`,
