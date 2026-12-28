@@ -371,7 +371,7 @@ export default function MarketingPage() {
                   { label: 'Até 30 pedidos por mês no teu link', soon: false },
                   { label: 'Follow-up automático', soon: false },
                   { label: 'Notificações de novos pedidos por WhatsApp', soon: false },
-                  { label: 'PDF de orçamento', soon: true },
+                  { label: 'PDF de orçamento', soon: false },
                   { label: 'Estatísticas avançadas', soon: false },
                   { label: 'Suporte prioritário', soon: false },
                 ].map((f) => (

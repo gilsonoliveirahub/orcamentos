@@ -779,7 +779,7 @@ export default function Dashboard() {
             <a href="/stats"
               className="flex items-center gap-1.5 text-sm font-semibold px-3 py-2.5 rounded-xl transition-colors text-white"
               style={{ background: '#2563eb' }}>
-              <BarChart2 size={14} /> Stats
+              <BarChart2 size={14} /> Estatísticas
             </a>
             <a href="/config"
               className="flex items-center gap-1.5 text-sm font-semibold px-3 py-2.5 rounded-xl transition-colors text-white"
@@ -866,7 +866,7 @@ export default function Dashboard() {
               </a>
               <a href="/stats" className="flex items-center justify-center gap-2 text-sm font-semibold px-3 py-3 rounded-xl text-white"
                 style={{ background: '#2563eb' }}>
-                <BarChart2 size={14} /> Stats
+                <BarChart2 size={14} /> Estatísticas
               </a>
               <a href="/config" className="flex items-center justify-center gap-2 text-sm font-semibold px-3 py-3 rounded-xl text-white"
                 style={{ background: '#2563eb' }}>

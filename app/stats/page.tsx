@@ -79,9 +79,12 @@ export default function StatsPage() {
   const conversao = totalLeads > 0 ? Math.round((fechados.length / totalLeads) * 100) : 0
 
   // Pipeline mantém-se pela estimativa (só faz sentido para trabalho ainda
-  // não fechado). Faturação/ticket médio nunca usam esta estimativa como
-  // fallback — só leads.valor_fechado realmente informado.
-  const faturacaoPotencial = quotes.reduce((sum, q) => sum + ((q.valor_min + q.valor_max) / 2), 0)
+  // não fechado nem perdido — ver dashboard/page.tsx, mesma definição).
+  // Faturação/ticket médio nunca usam esta estimativa como fallback — só
+  // leads.valor_fechado realmente informado.
+  const faturacaoPotencial = quotes
+    .filter(q => ativos.some(l => l.id === q.lead_id))
+    .reduce((sum, q) => sum + ((q.valor_min + q.valor_max) / 2), 0)
   const { faturacaoReal, ticketMedio, comValorCount, totalFechados } = calcFaturacaoReal(fechados)
   // Fiabilidade de processo — leva os pedidos a um estado terminal
   // (fechado/perdido) em vez de os deixar por resolver. Não é a mesma coisa
