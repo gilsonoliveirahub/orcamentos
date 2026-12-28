@@ -129,7 +129,7 @@ export default function MarketingPage() {
               <div className="text-sm text-white/50">Para gerar um orçamento</div>
             </div>
             <div>
-              <div className="text-4xl font-bold text-[#c9a84c] mb-2">€29</div>
+              <div className="text-4xl font-bold text-[#c9a84c] mb-2">€0</div>
               <div className="text-sm text-white/50">Para começar</div>
             </div>
             <div>
