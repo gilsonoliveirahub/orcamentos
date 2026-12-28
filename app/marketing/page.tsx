@@ -42,13 +42,13 @@ export default function MarketingPage() {
             <Link href="/pedir" className="text-sm text-[#1e3a8a] border border-[#1e3a8a]/40 px-4 py-2 rounded-full hover:border-[#1e3a8a] hover:bg-[#1e3a8a]/5 transition-colors">
               Pedir orçamento
             </Link>
-            <Link href="/login" className="text-sm bg-[#c9a84c] text-black font-medium px-4 py-2 rounded-full hover:bg-[#e0bf6a] transition-colors">
+            <Link href="/login?tab=register&role=professional" className="text-sm bg-[#c9a84c] text-black font-medium px-4 py-2 rounded-full hover:bg-[#e0bf6a] transition-colors">
               Criar conta
             </Link>
           </div>
           {/* Mobile nav toggle */}
           <div className="flex md:hidden items-center gap-3">
-            <Link href="/login" className="text-sm bg-[#c9a84c] text-black font-medium px-4 py-2 rounded-full">
+            <Link href="/login?tab=register&role=professional" className="text-sm bg-[#c9a84c] text-black font-medium px-4 py-2 rounded-full">
               Criar conta
             </Link>
             <button onClick={() => setMobileNavOpen(o => !o)}
@@ -78,7 +78,7 @@ export default function MarketingPage() {
         {/* Background image */}
         <div className="absolute inset-0">
           <img
-            src="https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=1920&q=80"
+            src="/images/home-hero/hero-painter.jpg"
             alt="Pintor profissional"
             className="w-full h-full object-cover opacity-20"
           />
@@ -104,7 +104,7 @@ export default function MarketingPage() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/login" className="w-full sm:w-auto text-center bg-[#c9a84c] text-black font-semibold px-8 py-4 rounded-full text-lg hover:bg-[#e0bf6a] transition-colors">
+            <Link href="/login?tab=register&role=professional" className="w-full sm:w-auto text-center bg-[#c9a84c] text-black font-semibold px-8 py-4 rounded-full text-lg hover:bg-[#e0bf6a] transition-colors">
               Começar a receber clientes
             </Link>
             <a href="#como-funciona" className="w-full sm:w-auto text-center border border-white/20 text-white px-8 py-4 rounded-full text-lg hover:border-white/40 transition-colors">
@@ -112,7 +112,7 @@ export default function MarketingPage() {
             </a>
           </div>
 
-          <p className="text-sm text-white/30 mt-6">Um único trabalho pode pagar o mês inteiro. Começa com 29€.</p>
+          <p className="text-sm text-white/30 mt-6">Criar conta e gerar o teu link é grátis. Sem cartão de crédito.</p>
         </div>
       </section>
 
@@ -257,14 +257,14 @@ export default function MarketingPage() {
                 </li>
               ))}
             </ul>
-            <Link href="/login" className="inline-block bg-[#c9a84c] text-black font-semibold px-8 py-4 rounded-full hover:bg-[#e0bf6a] transition-colors">
+            <Link href="/login?tab=register&role=professional" className="inline-block bg-[#c9a84c] text-black font-semibold px-8 py-4 rounded-full hover:bg-[#e0bf6a] transition-colors">
               Criar conta profissional
             </Link>
           </div>
 
           <div className="relative rounded-3xl overflow-hidden border border-white/10">
             <img
-              src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&q=80"
+              src="/images/home-hero/dashboard.jpg"
               alt="Dashboard FaçoPorTi"
               className="w-full opacity-60"
             />
@@ -323,7 +323,7 @@ export default function MarketingPage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/login" className="block text-center border border-white/20 text-white py-3 rounded-full hover:border-white/40 transition-colors">
+              <Link href="/login?tab=register&role=professional" className="block text-center border border-white/20 text-white py-3 rounded-full hover:border-white/40 transition-colors">
                 Criar conta grátis
               </Link>
               <p className="text-center text-white/30 text-xs mt-4">Ativa o Starter ou o Pro para abrires os dados completos dos pedidos.</p>
@@ -351,7 +351,7 @@ export default function MarketingPage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/login" className="block text-center border border-white/20 text-white py-3 rounded-full hover:border-white/40 transition-colors">
+              <Link href="/login?tab=register&role=professional" className="block text-center border border-white/20 text-white py-3 rounded-full hover:border-white/40 transition-colors">
                 Começar
               </Link>
             </div>
@@ -381,7 +381,7 @@ export default function MarketingPage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/login" className="block text-center bg-[#c9a84c] text-black font-semibold py-3 rounded-full hover:bg-[#e0bf6a] transition-colors">
+              <Link href="/login?tab=register&role=professional" className="block text-center bg-[#c9a84c] text-black font-semibold py-3 rounded-full hover:bg-[#e0bf6a] transition-colors">
                 Começar Pro
               </Link>
             </div>
@@ -460,7 +460,7 @@ export default function MarketingPage() {
       <section className="py-32 relative overflow-hidden">
         <div className="absolute inset-0">
           <img
-            src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1920&q=80"
+            src="/images/home-hero/cta-background.jpg"
             alt="background"
             className="w-full h-full object-cover opacity-10"
           />

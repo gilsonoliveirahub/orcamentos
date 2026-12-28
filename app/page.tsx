@@ -3,10 +3,9 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase-server'
 import MarketingPage from './marketing/page'
 import { HOMEPAGE_FAQ } from '@/lib/homepage-faq'
+import Canonical from '@/components/Canonical'
 
-export const metadata: Metadata = {
-  alternates: { canonical: '/' },
-}
+export const metadata: Metadata = {}
 
 const faqJsonLd = {
   '@context': 'https://schema.org',
@@ -30,6 +29,7 @@ export default async function Home() {
 
   return (
     <>
+      <Canonical path="/" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
       <MarketingPage />
     </>

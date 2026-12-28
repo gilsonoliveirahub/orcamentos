@@ -44,11 +44,12 @@ const organizationJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'FaçoPorTi',
-  // Punycode ASCII — este objeto vai por JSON.stringify direto para o
-  // <script type="application/ld+json">, nunca passa por new URL() (ao
-  // contrário de metadataBase, que normaliza sozinho). Mesmo motivo do
-  // app/sitemap.ts.
-  url: 'https://www.xn--faoporti-t0a.com',
+  // 'ç' literal — este objeto vai por JSON.stringify direto para o <script
+  // type="application/ld+json">, nunca passa por new URL() (ao contrário de
+  // metadataBase, que normaliza para punycode sozinho — ver
+  // components/Canonical.tsx). Só sitemap.ts/robots.ts ficam em punycode,
+  // por exigência do protocolo desses ficheiros, não da marca.
+  url: 'https://www.façoporti.com',
   description: 'Plataforma de gestão de leads e orçamentos para profissionais independentes em Portugal — pintores, eletricistas, canalizadores e outras especialidades.',
   areaServed: { '@type': 'Country', name: 'Portugal' },
 }

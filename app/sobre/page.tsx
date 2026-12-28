@@ -1,15 +1,16 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import Canonical from '@/components/Canonical'
 
 export const metadata: Metadata = {
   title: 'Sobre o FaçoPorTi | FaçoPorTi',
   description: 'O FaçoPorTi ajuda profissionais independentes a receber pedidos de clientes de forma simples e organizada, com link pessoal e orçamento estimado automático.',
-  alternates: { canonical: '/sobre' },
 }
 
 export default function SobrePage() {
   return (
     <div className="min-h-screen" style={{ background: '#0a0c1a' }}>
+      <Canonical path="/sobre" />
       <div style={{ background: '#0d0f1e', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <div className="max-w-3xl mx-auto px-6 py-5 flex items-center justify-between">
           <Link href="/" className="text-xl font-semibold text-white">

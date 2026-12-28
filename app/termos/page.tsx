@@ -1,15 +1,16 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import Canonical from '@/components/Canonical'
 
 export const metadata: Metadata = {
   title: 'Termos e Condições | FaçoPorTi',
   description: 'Termos e condições de utilização da plataforma FaçoPorTi para profissionais e clientes.',
-  alternates: { canonical: '/termos' },
 }
 
 export default function TermosPage() {
   return (
     <div className="min-h-screen" style={{ background: '#0a0c1a' }}>
+      <Canonical path="/termos" />
       <div style={{ background: '#0d0f1e', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <div className="max-w-3xl mx-auto px-6 py-5 flex items-center justify-between">
           <Link href="/" className="text-xl font-semibold text-white">

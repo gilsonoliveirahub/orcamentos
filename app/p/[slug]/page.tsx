@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { professionalTitle, professionalDescription, professionalJsonLd } from '@/lib/professional-seo'
 import ProfessionalProfileClient from './ProfessionalProfileClient'
+import Canonical from '@/components/Canonical'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -36,7 +37,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: `/p/${slug}` },
     openGraph: {
       title,
       description,
@@ -64,6 +64,7 @@ export default async function Page({ params }: Props) {
 
   return (
     <>
+      <Canonical path={`/p/${slug}`} />
       {jsonLd && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       )}

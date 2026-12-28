@@ -1,15 +1,16 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import Canonical from '@/components/Canonical'
 
 export const metadata: Metadata = {
   title: 'Política de Privacidade | FaçoPorTi',
   description: 'Como o FaçoPorTi recolhe, usa e protege os dados pessoais de clientes e profissionais na plataforma.',
-  alternates: { canonical: '/privacidade' },
 }
 
 export default function PrivacidadePage() {
   return (
     <div className="min-h-screen" style={{ background: '#0a0c1a' }}>
+      <Canonical path="/privacidade" />
       <div style={{ background: '#0d0f1e', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <div className="max-w-3xl mx-auto px-6 py-5 flex items-center justify-between">
           <Link href="/" className="text-xl font-semibold text-white">

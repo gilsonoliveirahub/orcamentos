@@ -9,6 +9,7 @@ import ProfessionalCard from '@/components/ProfessionalCard'
 import { sortProfessionalsForRanking } from '@/lib/professional-ranking'
 import { buildReliabilityScores } from '@/lib/professional-reliability-scores'
 import { computeUniqueZones, formatZonesSummary } from '@/lib/specialty-zones'
+import Canonical from '@/components/Canonical'
 
 type Props = { params: Promise<{ especialidade: string }> }
 
@@ -53,7 +54,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: `/profissionais/${especialidade}` },
     openGraph: { title, description, type: 'website' },
   }
 }
@@ -82,8 +82,10 @@ export default async function EspecialidadePage({ params }: Props) {
       itemListElement: professionals.map((p, i) => ({
         '@type': 'ListItem',
         position: i + 1,
-        // Punycode ASCII — JSON-LD nunca passa por new URL(), ver app/sitemap.ts.
-        url: `https://www.xn--faoporti-t0a.com/p/${p.slug}`,
+        // JSON-LD nunca passa por new URL(), por isso o 'ç' fica literal
+        // (ver components/Canonical.tsx) — só sitemap/robots ficam em
+        // punycode, por exigência do protocolo.
+        url: `https://www.façoporti.com/p/${p.slug}`,
         name: p.name,
       })),
     },
@@ -91,6 +93,7 @@ export default async function EspecialidadePage({ params }: Props) {
 
   return (
     <div className="min-h-screen" style={{ background: '#0a0c1a' }}>
+      <Canonical path={`/profissionais/${especialidade}`} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <div style={{ background: '#0d0f1e', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
