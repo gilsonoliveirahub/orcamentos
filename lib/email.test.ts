@@ -423,4 +423,41 @@ describe('email sending (lib/email.ts)', () => {
       expect(fetchSpy).not.toHaveBeenCalled()
     })
   })
+
+  describe('emailManual / renderManualEmailHtml (envio avulso do admin)', () => {
+    it('escapa HTML do texto do admin — nunca deixa partir o layout nem injetar markup', async () => {
+      // renderManualEmailHtml é puro/síncrono (sem efeitos) — não precisa de
+      // RESEND_API_KEY nem de mock de fetch, só a mesma forma de import.
+      const { renderManualEmailHtml } = await import('./email')
+      const html = renderManualEmailHtml('Olá <b>Ana</b> & "amigos"')
+      expect(html).toContain('&lt;b&gt;Ana&lt;/b&gt;')
+      expect(html).toContain('&amp;')
+      expect(html).toContain('&quot;amigos&quot;')
+      expect(html).not.toContain('<b>Ana</b>')
+    })
+
+    it('duas linhas em branco viram parágrafos separados; uma quebra simples vira <br/>', async () => {
+      const { renderManualEmailHtml } = await import('./email')
+      const html = renderManualEmailHtml('Primeira linha\nainda no mesmo parágrafo\n\nSegundo parágrafo')
+      expect(html).toContain('Primeira linha<br/>ainda no mesmo parágrafo')
+      // 2 parágrafos do corpo + 1 do rodapé fixo (wrap() em lib/email.ts,
+      // igual em todos os emails da plataforma).
+      expect((html.match(/<p /g) || []).length).toBe(3)
+    })
+
+    it('emailManual envia com o assunto dado, para o email dado, pelo domínio verificado', async () => {
+      process.env.RESEND_API_KEY = 'test_key'
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+      vi.stubGlobal('fetch', fetchSpy)
+
+      const { emailManual } = await import('./email')
+      await emailManual({ email: 'prof@example.com', subject: 'Aviso importante', bodyText: 'Texto do email.' })
+
+      const body = JSON.parse(fetchSpy.mock.calls[0][1].body)
+      expect(body.to).toEqual(['prof@example.com'])
+      expect(body.subject).toBe('Aviso importante')
+      expect(body.from).toBe('FaçoPorTi <contacto@xn--faoporti-t0a.com>')
+      expect(body.html).toContain('Texto do email.')
+    })
+  })
 })

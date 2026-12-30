@@ -32,7 +32,7 @@ type Ficha = {
     faturacaoReal: number; ticketMedio: number; comValorCount: number
   }
   history: Array<{ id: string; created_at: string; admin_email: string | null; changes: Record<string, { before: unknown; after: unknown }> }>
-  email_log: Array<{ id: string; step: string; status: string; reason: string | null; created_at: string }>
+  email_log: Array<{ id: string; step: string; status: string; reason: string | null; subject: string | null; created_at: string }>
 }
 
 type FieldChange = { before: unknown; after: unknown }
@@ -259,13 +259,14 @@ export default function AdminProfissionalFichaPage() {
           ) : (
             <div className="space-y-2">
               {emailLog.map(e => {
-                const stepLabel: Record<string, string> = { welcome: 'Email 0 — Boas-vindas', day2: 'Email 1 — Dia 2', day5: 'Email 2 — Dia 5', day7: 'Email 3 — Dia 7' }
+                const stepLabel: Record<string, string> = { welcome: 'Email 0 — Boas-vindas', day2: 'Email 1 — Dia 2', day5: 'Email 2 — Dia 5', day7: 'Email 3 — Dia 7', correction: 'Correção', manual: 'Envio avulso' }
                 const statusColor: Record<string, string> = { sent: '#34d399', failed: '#f87171', skipped: '#64748b' }
                 const statusLabel: Record<string, string> = { sent: 'Enviado', failed: 'Falhou', skipped: 'Ignorado' }
                 return (
                   <div key={e.id} className="flex items-center justify-between text-sm pb-2" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <div>
                       <span className="text-gray-300">{stepLabel[e.step] || e.step}</span>
+                      {e.subject && <span className="text-gray-500 text-xs ml-2">&quot;{e.subject}&quot;</span>}
                       {e.reason && <span className="text-gray-500 text-xs ml-2">({e.reason})</span>}
                     </div>
                     <div className="flex items-center gap-3">

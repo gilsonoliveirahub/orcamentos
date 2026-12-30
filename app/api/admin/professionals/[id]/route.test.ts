@@ -175,7 +175,7 @@ describe('GET /api/admin/professionals/[id] (ficha administrativa)', () => {
   ]
   const admins = [{ user_id: 'admin-1', email: 'gilson@x.com' }]
   const emailLogRows = [
-    { id: 'e1', step: 'welcome', status: 'sent', reason: null, created_at: '2026-01-01T00:05:00Z' },
+    { id: 'e1', step: 'welcome', status: 'sent', reason: null, subject: null, created_at: '2026-01-01T00:05:00Z' },
   ]
 
   function mockDeps({ isAdmin = true, profData = professional }: { isAdmin?: boolean; profData?: unknown } = {}) {
@@ -239,7 +239,7 @@ describe('GET /api/admin/professionals/[id] (ficha administrativa)', () => {
     ])
 
     expect(json.email_log).toEqual([
-      { id: 'e1', step: 'welcome', status: 'sent', reason: null, created_at: '2026-01-01T00:05:00Z' },
+      { id: 'e1', step: 'welcome', status: 'sent', reason: null, subject: null, created_at: '2026-01-01T00:05:00Z' },
     ])
   })
 })

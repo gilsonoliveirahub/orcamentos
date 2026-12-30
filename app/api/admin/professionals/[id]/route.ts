@@ -112,7 +112,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: emailLogRows } = await supabaseAdmin
     .from('professional_email_log')
-    .select('id, step, status, reason, created_at')
+    .select('id, step, status, reason, subject, created_at')
     .eq('professional_id', id)
     .order('created_at', { ascending: false })
 
@@ -156,6 +156,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       step: row.step,
       status: row.status,
       reason: row.reason,
+      subject: row.subject,
       created_at: row.created_at,
     })),
   })

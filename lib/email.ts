@@ -10,7 +10,12 @@ const FROM = 'FaçoPorTi <contacto@xn--faoporti-t0a.com>'
 const REPLY_TO = 'contacto@xn--faoporti-t0a.com'
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://façoporti.com'
 
-async function sendEmail(to: string, subject: string, html: string) {
+// Devolve o id devolvido pelo Resend (null se a resposta não vier no
+// formato esperado) — usado pelos envios avulsos do admin para guardar o
+// resend_id em professional_email_log (ver app/api/admin/emails/send).
+// Chamadores que não precisam disto (a maioria) simplesmente ignoram o
+// valor de retorno; nunca muda o comportamento deles.
+async function sendEmail(to: string, subject: string, html: string): Promise<{ id: string | null }> {
   const key = process.env.RESEND_API_KEY
   if (!key) throw new Error('RESEND_API_KEY não configurado')
 
@@ -23,6 +28,8 @@ async function sendEmail(to: string, subject: string, html: string) {
     const body = await res.json().catch(() => ({}))
     throw new Error(`Resend error ${res.status}: ${JSON.stringify(body)}`)
   }
+  const body = await res.json().catch(() => ({}))
+  return { id: typeof body?.id === 'string' ? body.id : null }
 }
 
 function wrap(content: string) {
@@ -268,6 +275,32 @@ export async function emailFunilUltimoDia({
       </a>
     </div>
   `))
+}
+
+// ── Envio avulso do admin (/admin/emails/enviar, 2026-12-30) ──────────────────
+// Texto vem do admin em plain text (nunca HTML) — escapado por segurança
+// (evita que um "<" ou "&" no texto parta o layout ou seja interpretado como
+// markup) e as quebras de linha viram <br>/parágrafos. Esta função é a única
+// fonte de verdade da renderização: usada tanto para a pré-visualização
+// (POST /api/admin/emails/preview) como para o envio real — nunca há duas
+// implementações do mesmo HTML que possam divergir.
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function renderManualEmailHtml(bodyText: string): string {
+  const paragraphs = bodyText.split(/\n{2,}/).map(p => escapeHtml(p).replace(/\n/g, '<br/>'))
+  const html = paragraphs.map(p => `<p style="color:#94a3b8;margin:0 0 16px">${p}</p>`).join('')
+  return wrap(`<div style="padding:24px 32px">${html}</div>`)
+}
+
+export async function emailManual({ email, subject, bodyText }: { email: string; subject: string; bodyText: string }) {
+  return sendEmail(email, subject, renderManualEmailHtml(bodyText))
 }
 
 // ── Correção ao incidente do funil (2026-12-30) ───────────────────────────────

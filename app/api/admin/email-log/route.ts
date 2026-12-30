@@ -13,7 +13,7 @@ const FUNNEL_STEPS = ['welcome', 'day2', 'day5', 'day7'] as const
 type FunnelStep = typeof FUNNEL_STEPS[number]
 const STEP_DUE_OFFSET_DAYS: Record<FunnelStep, number> = { welcome: 0, day2: 2, day5: 5, day7: 7 }
 
-type LogRow = { id: string; professional_id: string; step: string; status: string; reason: string | null; resend_id: string | null; created_at: string }
+type LogRow = { id: string; professional_id: string; step: string; status: string; reason: string | null; subject: string | null; resend_id: string | null; created_at: string }
 type ProfRow = ProfessionalForFunnel & { active: boolean | null }
 
 function isToday(iso: string, todayStr: string) {
@@ -44,7 +44,7 @@ export async function GET() {
 
   const { data: logsData } = await supabaseAdmin
     .from('professional_email_log')
-    .select('id, professional_id, step, status, reason, resend_id, created_at')
+    .select('id, professional_id, step, status, reason, subject, resend_id, created_at')
     .order('created_at', { ascending: false })
   const logs = (logsData || []) as LogRow[]
 
@@ -61,6 +61,7 @@ export async function GET() {
       step: l.step,
       status: l.status,
       reason: l.reason,
+      subject: l.subject,
       createdAt: l.created_at,
     }
   })

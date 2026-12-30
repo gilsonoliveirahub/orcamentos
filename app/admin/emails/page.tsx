@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
-import { Shield, LogOut, Loader2, Mail, AlertTriangle } from 'lucide-react'
+import { Shield, LogOut, Loader2, Mail, AlertTriangle, Send } from 'lucide-react'
 import AdminNav from '@/components/admin/AdminNav'
 import { Section, cardStyle, fmtDateTime } from '@/components/admin/AdminFicha'
 
 type StepCounts = { sent: number; skipped: number; failed: number; today: { sent: number; skipped: number; failed: number } }
 type MissingProf = { id: string; name: string; slug: string | null; status: string | null; reason: string | null }
-type Entry = { id: string; professionalId: string; professionalName: string; professionalSlug: string | null; step: string; status: string; reason: string | null; createdAt: string }
+type Entry = { id: string; professionalId: string; professionalName: string; professionalSlug: string | null; step: string; status: string; reason: string | null; subject: string | null; createdAt: string }
 type MissingOrError = { professionalId: string; name: string; slug: string | null; step: string; kind: 'devido' | 'falhado'; dueDate: string; reason: string | null }
 
 type Data = {
@@ -20,7 +20,7 @@ type Data = {
   entries: Entry[]
 }
 
-const STEP_LABELS: Record<string, string> = { welcome: 'Email 0 — Boas-vindas', day2: 'Email 1 — Dia 2', day5: 'Email 2 — Dia 5', day7: 'Email 3 — Dia 7', correction: 'Correção' }
+const STEP_LABELS: Record<string, string> = { welcome: 'Email 0 — Boas-vindas', day2: 'Email 1 — Dia 2', day5: 'Email 2 — Dia 5', day7: 'Email 3 — Dia 7', correction: 'Correção', manual: 'Envio avulso' }
 const STATUS_LABELS: Record<string, string> = { sent: 'Enviado', skipped: 'Ignorado', failed: 'Falhado' }
 const STATUS_COLOR: Record<string, string> = { sent: '#34d399', skipped: '#64748b', failed: '#f87171' }
 const STEP_ORDER = ['welcome', 'day2', 'day5', 'day7'] as const
@@ -115,9 +115,16 @@ export default function AdminEmailsPage() {
                 <p className="text-xs text-gray-600">FaçoPorTi — Emails enviados</p>
               </div>
             </div>
-            <button onClick={() => supabase.auth.signOut().then(() => router.push('/admin/login'))} className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300 transition-colors">
-              <LogOut size={14} /> Sair
-            </button>
+            <div className="flex items-center gap-3">
+              <button onClick={() => router.push('/admin/emails/enviar')}
+                className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg transition-colors"
+                style={{ background: 'rgba(129,140,248,0.15)', color: '#818cf8' }}>
+                <Send size={14} /> Enviar email
+              </button>
+              <button onClick={() => supabase.auth.signOut().then(() => router.push('/admin/login'))} className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300 transition-colors">
+                <LogOut size={14} /> Sair
+              </button>
+            </div>
           </div>
           <AdminNav active="emails" />
         </div>
@@ -253,6 +260,7 @@ export default function AdminEmailsPage() {
                   <tr className="text-xs text-gray-500 text-left">
                     <th className="pb-2 pr-4">Profissional</th>
                     <th className="pb-2 pr-4">Passo</th>
+                    <th className="pb-2 pr-4">Assunto</th>
                     <th className="pb-2 pr-4">Estado</th>
                     <th className="pb-2 pr-4">Motivo</th>
                     <th className="pb-2">Data/hora</th>
@@ -263,6 +271,7 @@ export default function AdminEmailsPage() {
                     <tr key={e.id} style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}>
                       <td className="py-2 pr-4"><ProfLink id={e.professionalId} name={e.professionalName} router={router} /></td>
                       <td className="py-2 pr-4 text-gray-300">{STEP_LABELS[e.step] || e.step}</td>
+                      <td className="py-2 pr-4 text-gray-500">{e.subject || '—'}</td>
                       <td className="py-2 pr-4 font-semibold" style={{ color: STATUS_COLOR[e.status] || '#94a3b8' }}>{STATUS_LABELS[e.status] || e.status}</td>
                       <td className="py-2 pr-4 text-gray-500">{e.reason || '—'}</td>
                       <td className="py-2 text-gray-500">{fmtDateTime(e.createdAt)}</td>
