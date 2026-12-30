@@ -270,6 +270,23 @@ export async function emailFunilUltimoDia({
   `))
 }
 
+// ── Correção ao incidente do funil (2026-12-30) ───────────────────────────────
+// Email único, aprovado pelo Gilson, para os profissionais que receberam por
+// engano o Email 3 do funil ("hoje é o último dia do teu trial") com uma data
+// há muito ultrapassada — ver lib/professional-onboarding-funnel.ts
+// (FUNNEL_WINDOW_DAYS). Texto exato aprovado, nunca reformulado; fora do
+// motor do funil (chamado só por um script dedicado, uma vez por pessoa).
+export async function emailCorrecaoFunilTrial({ email }: { email: string }) {
+  await sendEmail(email, 'Correção: ignora o nosso email anterior', wrap(`
+    <div style="padding:24px 32px">
+      <p style="color:#94a3b8;margin:0">
+        Olá, há pouco recebeste um email nosso a dizer que o teu período experimental estava no último dia. Foi um erro nosso: a tua conta é gratuita e continua exatamente igual, sem prazos nem cobranças. Pedimos desculpa pelo engano.
+      </p>
+      <p style="color:#94a3b8;margin:16px 0 0">— Equipa FaçoPorTi</p>
+    </div>
+  `))
+}
+
 // ── Trial a expirar ───────────────────────────────────────────────────────────
 export async function emailTrialAExpirar({
   name, email, slug, horasRestantes,
