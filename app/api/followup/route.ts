@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { emailFollowup, emailUpgradeNudge } from '@/lib/email'
 import { isPersonalLinkQuotaExhausted } from '@/lib/personal-link-limits'
-import { processProfessionalFunnel, type ProfessionalForFunnel } from '@/lib/professional-onboarding-funnel'
+import { processProfessionalFunnel, planNextStep, FUNNEL_WINDOW_DAYS, type ProfessionalForFunnel } from '@/lib/professional-onboarding-funnel'
 
 export const dynamic = 'force-dynamic'
 
@@ -129,22 +129,51 @@ export async function GET(req: NextRequest) {
 
   // Funil de emails pós-registo (brief 2026-12-30) — atrás de uma feature
   // flag que por omissão fica desligada (ONBOARDING_FUNNEL_ENABLED=true só
-  // em produção depois de confirmação explícita da lista de envios). Sem a
-  // flag, calcula tudo na mesma (útil para a pré-visualização) mas nunca
-  // chama emailBoasVindas/emailFunilLembrete/etc nem escreve nada —
-  // onboardingFunnelProcessed fica a 0 para deixar isso visível na resposta.
+  // em produção depois de confirmação explícita da lista de envios).
+  //
+  // P0 (2026-12-30, incidente real): a query já filtra por
+  // FUNNEL_WINDOW_DAYS (defesa em profundidade — lib/professional-onboarding-funnel.ts
+  // também bloqueia internamente) depois de uma primeira corrida ter
+  // processado profissionais com meses, enviando "hoje é o último dia do
+  // teu trial" com datas há muito ultrapassadas.
+  //
+  // ?dryRun=true (precisa sempre do CRON_SECRET, como o resto desta rota):
+  // calcula o plano de cada profissional com planNextStep SEM nenhum efeito
+  // (nunca chama processProfessionalFunnel, nunca envia, nunca grava) —
+  // único caminho aprovado para pré-visualizar antes de qualquer disparo
+  // manual ou de ligar a flag.
+  const isDryRun = req.nextUrl?.searchParams?.get('dryRun') === 'true'
   let onboardingFunnelProcessed = 0
-  if (process.env.ONBOARDING_FUNNEL_ENABLED === 'true') {
+  let onboardingFunnelDryRun: Array<{ id: string; name: string; email: string | null; plans: unknown }> | undefined
+
+  if (isDryRun || process.env.ONBOARDING_FUNNEL_ENABLED === 'true') {
+    const windowStart = new Date(now)
+    windowStart.setDate(windowStart.getDate() - FUNNEL_WINDOW_DAYS)
+
     const { data: profs } = await supabaseAdmin
       .from('professionals')
       .select('id, name, email, slug, plan, created_at, trial_ends_at, prices_updated_at')
       .eq('active', true)
+      .gte('created_at', windowStart.toISOString())
 
-    for (const prof of (profs || []) as ProfessionalForFunnel[]) {
-      await processProfessionalFunnel(prof)
-      onboardingFunnelProcessed++
+    if (isDryRun) {
+      onboardingFunnelDryRun = []
+      for (const prof of (profs || []) as ProfessionalForFunnel[]) {
+        const plans = await planNextStep(prof)
+        if (plans.length > 0) onboardingFunnelDryRun.push({ id: prof.id, name: prof.name, email: prof.email, plans })
+      }
+    } else {
+      for (const prof of (profs || []) as ProfessionalForFunnel[]) {
+        await processProfessionalFunnel(prof)
+        onboardingFunnelProcessed++
+      }
     }
   }
 
-  return NextResponse.json({ ok: true, sent: totalSent, onboardingFunnelProcessed })
+  return NextResponse.json({
+    ok: true,
+    sent: totalSent,
+    onboardingFunnelProcessed,
+    ...(onboardingFunnelDryRun ? { onboardingFunnelDryRun } : {}),
+  })
 }

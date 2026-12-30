@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { NextRequest } from 'next/server'
 
-function fakeRequest(): NextRequest {
-  return { headers: { get: () => null } } as unknown as NextRequest
+function fakeRequest(params: Record<string, string> = {}): NextRequest {
+  return {
+    headers: { get: () => null },
+    nextUrl: { searchParams: new URLSearchParams(params) },
+  } as unknown as NextRequest
 }
 
 interface QueryBuilder extends PromiseLike<{ data: unknown }> {
@@ -177,5 +180,45 @@ describe('GET /api/followup', () => {
     expect(isPersonalLinkQuotaExhausted).toHaveBeenCalledWith('prof-4')
     expect(emailFollowup).not.toHaveBeenCalled()
     expect(sendWhatsApp).not.toHaveBeenCalled()
+  })
+
+  // P0 (2026-12-30, incidente real): depois de uma corrida manual ter
+  // processado profissionais fora de âmbito (ver lib/professional-onboarding-funnel.ts),
+  // ?dryRun=true passou a ser o único caminho aprovado para pré-visualizar
+  // antes de qualquer disparo real — tem de calcular sem nenhum efeito,
+  // mesmo com a flag ligada.
+  describe('?dryRun=true — funil de onboarding', () => {
+    it('calcula o plano de cada profissional sem enviar nada nem escrever no professional_email_log', async () => {
+      process.env.ONBOARDING_FUNNEL_ENABLED = 'true'
+      const prof = { id: 'prof-dry', name: 'Prof Dry', email: 'dry@example.com', slug: 'prof-dry', plan: 'free', created_at: '2026-12-29T00:00:00Z', trial_ends_at: null, prices_updated_at: null }
+
+      const from = vi.fn((table: string) => {
+        if (table === 'professionals') return leadsChain([prof])
+        return leadsChain([])
+      })
+      vi.doMock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from } }))
+      vi.doMock('@/lib/whatsapp', () => ({ sendWhatsApp: vi.fn().mockResolvedValue({ status: 'sent' }) }))
+      vi.doMock('@/lib/email', () => ({ emailFollowup: vi.fn(), emailUpgradeNudge: vi.fn() }))
+
+      const planNextStep = vi.fn().mockResolvedValue([{ step: 'welcome', action: 'send' }])
+      const processProfessionalFunnel = vi.fn()
+      vi.doMock('@/lib/professional-onboarding-funnel', () => ({
+        planNextStep, processProfessionalFunnel, FUNNEL_WINDOW_DAYS: 10,
+      }))
+
+      const { GET } = await import('./route')
+      const res = await GET(fakeRequest({ dryRun: 'true' }))
+      const json = await res.json()
+
+      expect(processProfessionalFunnel).not.toHaveBeenCalled()
+      expect(planNextStep).toHaveBeenCalledWith(prof)
+      expect(json.onboardingFunnelDryRun).toEqual([
+        { id: 'prof-dry', name: 'Prof Dry', email: 'dry@example.com', plans: [{ step: 'welcome', action: 'send' }] },
+      ])
+      expect(json.onboardingFunnelProcessed).toBe(0)
+
+      delete process.env.ONBOARDING_FUNNEL_ENABLED
+      vi.doUnmock('@/lib/professional-onboarding-funnel')
+    })
   })
 })

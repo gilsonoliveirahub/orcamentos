@@ -164,10 +164,70 @@ describe('professional-onboarding-funnel', () => {
     vi.doMock('@/lib/email', () => ({ emailBoasVindas: vi.fn(), emailFunilLembrete: vi.fn(), emailFunilTrialAcabar: vi.fn(), emailFunilUltimoDia }))
 
     const { processProfessionalFunnel } = await import('./professional-onboarding-funnel')
-    await processProfessionalFunnel(baseProf({ createdDaysAgo: 7 }))
+    // trial_ends_at perto de agora (como é o caso normal: created_at + 7
+    // dias ≈ trial_ends_at) — sem isto, a salvaguarda contra datas há muito
+    // ultrapassadas (ver teste "fora da janela do trial" abaixo) bloquearia
+    // este envio também.
+    await processProfessionalFunnel(baseProf({ createdDaysAgo: 7, trial_ends_at: new Date().toISOString() }))
 
     expect(emailFunilUltimoDia).toHaveBeenCalledTimes(1)
     expect(inserted).toContainEqual(expect.objectContaining({ step: 'day7', status: 'sent' }))
+  })
+
+  it('fora da janela do funil (>10 dias desde o registo): não faz nada, nem sequer o welcome — incidente 2026-12-30', async () => {
+    const { inserted } = mockSupabaseForFunnel({})
+    const emailBoasVindas = vi.fn().mockResolvedValue(undefined)
+    const emailFunilUltimoDia = vi.fn().mockResolvedValue(undefined)
+    vi.doMock('@/lib/email', () => ({ emailBoasVindas, emailFunilLembrete: vi.fn(), emailFunilTrialAcabar: vi.fn(), emailFunilUltimoDia }))
+
+    const { processProfessionalFunnel } = await import('./professional-onboarding-funnel')
+    // Profissional registado há 200 dias, nunca recebeu nada (exatamente o
+    // cenário dos 5 profissionais afetados no incidente real).
+    await processProfessionalFunnel(baseProf({ createdDaysAgo: 200, trial_ends_at: '2026-06-01T00:00:00Z' }))
+
+    expect(emailBoasVindas).not.toHaveBeenCalled()
+    expect(emailFunilUltimoDia).not.toHaveBeenCalled()
+    expect(inserted.length).toBe(0)
+  })
+
+  it('dia 5 devido mas o trial já terminou (trial_ends_at no passado): não envia "termina a X", regista skip', async () => {
+    const { inserted } = mockSupabaseForFunnel({
+      emailLogRows: [
+        { professional_id: PROF_ID, step: 'welcome', status: 'sent' },
+        { professional_id: PROF_ID, step: 'day2', status: 'sent' },
+      ],
+    })
+    const emailFunilTrialAcabar = vi.fn().mockResolvedValue(undefined)
+    vi.doMock('@/lib/email', () => ({ emailBoasVindas: vi.fn(), emailFunilLembrete: vi.fn(), emailFunilTrialAcabar, emailFunilUltimoDia: vi.fn() }))
+
+    const { processProfessionalFunnel } = await import('./professional-onboarding-funnel')
+    // Dentro da janela (5 dias) mas com um trial encurtado manualmente que
+    // já terminou — nunca deve dizer que o trial "termina a X" no futuro.
+    await processProfessionalFunnel(baseProf({ createdDaysAgo: 5, trial_ends_at: new Date(Date.now() - 86_400_000).toISOString() }))
+
+    expect(emailFunilTrialAcabar).not.toHaveBeenCalled()
+    expect(inserted).toContainEqual(expect.objectContaining({ step: 'day5', status: 'skipped', reason: 'trial_ja_terminado' }))
+  })
+
+  it('dia 7 devido mas o trial terminou há muito (fora da margem): não envia "hoje é o último dia", regista skip', async () => {
+    const { inserted } = mockSupabaseForFunnel({
+      emailLogRows: [
+        { professional_id: PROF_ID, step: 'welcome', status: 'sent' },
+        { professional_id: PROF_ID, step: 'day2', status: 'sent' },
+        { professional_id: PROF_ID, step: 'day5', status: 'sent' },
+      ],
+    })
+    const emailFunilUltimoDia = vi.fn().mockResolvedValue(undefined)
+    vi.doMock('@/lib/email', () => ({ emailBoasVindas: vi.fn(), emailFunilLembrete: vi.fn(), emailFunilTrialAcabar: vi.fn(), emailFunilUltimoDia }))
+
+    const { processProfessionalFunnel } = await import('./professional-onboarding-funnel')
+    // Ainda dentro da janela de 10 dias (day=9), mas o trial foi encurtado
+    // e já terminou há mais de 2 dias (margem) — mesmo assim sem disparar
+    // uma afirmação de data falsa.
+    await processProfessionalFunnel(baseProf({ createdDaysAgo: 9, trial_ends_at: new Date(Date.now() - 5 * 86_400_000).toISOString() }))
+
+    expect(emailFunilUltimoDia).not.toHaveBeenCalled()
+    expect(inserted).toContainEqual(expect.objectContaining({ step: 'day7', status: 'skipped', reason: 'fora_da_janela_trial' }))
   })
 
   it('dia 7 já decidido (sent): não reavalia nem reenvia no dia seguinte', async () => {
@@ -200,7 +260,7 @@ describe('professional-onboarding-funnel', () => {
     vi.doMock('@/lib/email', () => ({ emailBoasVindas: vi.fn(), emailFunilLembrete: vi.fn(), emailFunilTrialAcabar, emailFunilUltimoDia: vi.fn() }))
 
     const { processProfessionalFunnel } = await import('./professional-onboarding-funnel')
-    await processProfessionalFunnel(baseProf({ createdDaysAgo: 5 }))
+    await processProfessionalFunnel(baseProf({ createdDaysAgo: 5, trial_ends_at: new Date(Date.now() + 2 * 86_400_000).toISOString() }))
 
     expect(inserted).toContainEqual(expect.objectContaining({ step: 'day5', status: 'failed', reason: 'Resend error 500' }))
   })
