@@ -174,6 +174,9 @@ describe('GET /api/admin/professionals/[id] (ficha administrativa)', () => {
     { id: 'a1', admin_id: 'admin-1', changes: { active: { before: true, after: false } }, created_at: '2026-01-05T00:00:00Z' },
   ]
   const admins = [{ user_id: 'admin-1', email: 'gilson@x.com' }]
+  const emailLogRows = [
+    { id: 'e1', step: 'welcome', status: 'sent', reason: null, created_at: '2026-01-01T00:05:00Z' },
+  ]
 
   function mockDeps({ isAdmin = true, profData = professional }: { isAdmin?: boolean; profData?: unknown } = {}) {
     vi.doMock('@/lib/admin-auth', () => ({ getAuthenticatedAdmin: async () => (isAdmin ? { id: 'admin-1' } : null) }))
@@ -184,6 +187,7 @@ describe('GET /api/admin/professionals/[id] (ficha administrativa)', () => {
           if (table === 'leads') return { select: () => ({ eq: async () => ({ data: leads, error: null }) }) }
           if (table === 'admin_audit_log') return { select: () => ({ eq: () => ({ order: async () => ({ data: auditRows, error: null }) }) }) }
           if (table === 'admins') return { select: () => ({ in: async () => ({ data: admins, error: null }) }) }
+          if (table === 'professional_email_log') return { select: () => ({ eq: () => ({ order: async () => ({ data: emailLogRows, error: null }) }) }) }
           throw new Error(`tabela inesperada: ${table}`)
         },
       },
@@ -232,6 +236,10 @@ describe('GET /api/admin/professionals/[id] (ficha administrativa)', () => {
 
     expect(json.history).toEqual([
       { id: 'a1', created_at: '2026-01-05T00:00:00Z', admin_email: 'gilson@x.com', changes: { active: { before: true, after: false } } },
+    ])
+
+    expect(json.email_log).toEqual([
+      { id: 'e1', step: 'welcome', status: 'sent', reason: null, created_at: '2026-01-01T00:05:00Z' },
     ])
   })
 })

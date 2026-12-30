@@ -5,20 +5,48 @@ function fakeRequest(body: unknown): NextRequest {
   return { json: async () => body, headers: new Headers() } as unknown as NextRequest
 }
 
+// P0 (2026-12-30): register/route.ts passou a usar after() (next/server) para
+// as chamadas de email, em vez de fire-and-forget sem await — ver o
+// comentário nesse ficheiro. Fora de um pedido real do Next.js, after() real
+// lança "called outside a request scope" (confirmado em
+// node_modules/next/dist/server/after/after.js), por isso os testes têm de
+// mockar next/server só nesse ponto — NextRequest/NextResponse continuam a
+// ser os reais, usados tal como antes.
+function mockNextServerAfter() {
+  vi.doMock('next/server', async () => {
+    const actual = await vi.importActual<typeof import('next/server')>('next/server')
+    return { ...actual, after: (fn: () => unknown) => { fn() } }
+  })
+}
+
 // `from('professionals')` precisa de suportar tanto a cadeia de leitura
 // (select().eq().maybeSingle(), usada para a verificação de idempotência)
-// como o insert() normal — `from('clients')` só usa insert().
-function mockSupabaseAdmin({ createUser, existingProfessional = null, insertError = null }: {
+// como insert().select('id').single() (precisamos do id novo para o
+// professional_email_log) — `from('clients')` e `from('professional_email_log')`
+// só usam insert() direto (sem select() a seguir), por isso o builder devolvido
+// por insert() tem de ser "thenable" (como o verdadeiro query builder do
+// Supabase) para funcionar nos dois casos.
+function mockSupabaseAdmin({ createUser, existingProfessional = null, insertError = null, newProfessionalId = 'new-prof-id' }: {
   createUser: () => Promise<{ data: { user: { id: string } } | null; error: { message: string } | null }>
   existingProfessional?: { id: string } | null
   insertError?: { message: string } | null
+  newProfessionalId?: string
 }) {
+  function insertBuilder(table: string) {
+    const result = table === 'professionals'
+      ? { data: existingProfessional ? null : { id: newProfessionalId }, error: insertError }
+      : { data: null, error: null }
+    return {
+      select: () => ({ single: async () => result }),
+      then: (resolve: (v: typeof result) => void) => resolve(result),
+    }
+  }
   return {
     supabaseAdmin: {
       auth: { admin: { createUser } },
-      from: () => ({
+      from: (table: string) => ({
         select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: existingProfessional, error: null }) }) }),
-        insert: async () => ({ error: insertError }),
+        insert: () => insertBuilder(table),
       }),
     },
   }
@@ -34,12 +62,14 @@ describe('POST /api/auth/register — mensagens de erro amigáveis', () => {
     // chamadas de um teste para o seguinte (importa para os asserts de
     // "não foi chamado" nos testes de idempotência abaixo).
     emailMocks = { emailBoasVindas: vi.fn().mockResolvedValue(undefined), emailNovaProfissao: vi.fn().mockResolvedValue(undefined), emailNovoRegisto: vi.fn().mockResolvedValue(undefined) }
+    mockNextServerAfter()
   })
   afterEach(() => {
     vi.restoreAllMocks()
     vi.doUnmock('@/lib/supabase-admin')
     vi.doUnmock('@/lib/email')
     vi.doUnmock('@/lib/analytics')
+    vi.doUnmock('next/server')
   })
 
   it('email já registado no Supabase Auth: devolve mensagem em português, nunca o texto técnico original', async () => {
@@ -115,6 +145,10 @@ describe('POST /api/auth/register — mensagens de erro amigáveis', () => {
 
     const { POST } = await import('./route')
     await POST(fakeRequest({ password: '123456', role: 'professional', name: 'Profissional', email: 'prof@example.com', specialty: 'Pintura' }))
+    // recordRegistrationCompleted agora corre dentro de after() (mockado
+    // para correr de imediato, mas ainda assíncrono) — dar espaço aos
+    // microtasks antes de verificar, como no teste dedicado a after() abaixo.
+    await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(recordRegistrationCompleted).toHaveBeenCalledTimes(1)
     expect(recordRegistrationCompleted).toHaveBeenCalledWith(expect.objectContaining({ role: 'profissional' }))
@@ -152,5 +186,51 @@ describe('POST /api/auth/register — mensagens de erro amigáveis', () => {
     expect(json.ok).toBe(true)
     expect(recordRegistrationCompleted).not.toHaveBeenCalled()
     expect(emailMocks.emailBoasVindas).not.toHaveBeenCalled()
+  })
+
+  // P0 (2026-12-30) — cobre diretamente o bug diagnosticado (emails
+  // disparados sem await, perdidos em silêncio): confirma que after() é
+  // mesmo usado (chamada aqui mockada para correr de imediato) e que o
+  // welcome fica registado em professional_email_log via logEmailStep.
+  it('sucesso profissional: envia boas-vindas e notificação de admin através de after(), e regista o passo welcome', async () => {
+    const insertCalls: Array<{ table: string; row: Record<string, unknown> }> = []
+    vi.doMock('@/lib/supabase-admin', () => {
+      const { supabaseAdmin: base } = mockSupabaseAdmin({
+        createUser: async () => ({ data: { user: { id: 'user-6' } }, error: null }),
+        newProfessionalId: 'prof-after-test',
+      })
+      return {
+        supabaseAdmin: {
+          ...base,
+          from: (table: string) => {
+            const original = base.from(table)
+            return {
+              ...original,
+              insert: (row: Record<string, unknown>) => {
+                insertCalls.push({ table, row })
+                return original.insert()
+              },
+            }
+          },
+        },
+      }
+    })
+    vi.doMock('@/lib/email', () => emailMocks)
+    vi.doMock('@/lib/analytics', () => ({ recordRegistrationCompleted: vi.fn().mockResolvedValue(undefined), clientIpFrom: () => '1.2.3.4' }))
+
+    const { POST } = await import('./route')
+    const res = await POST(fakeRequest({ password: '123456', role: 'professional', name: 'Profissional Teste', email: 'after@example.com', specialty: 'Pintura' }))
+    expect(res.status).toBe(200)
+
+    // after() está mockado para correr de imediato (síncrono), mas o corpo
+    // continua assíncrono (múltiplos await lá dentro) — dar espaço a esses
+    // microtasks antes de verificar.
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(emailMocks.emailBoasVindas).toHaveBeenCalledWith(expect.objectContaining({ name: 'Profissional Teste', email: 'after@example.com' }))
+    expect(emailMocks.emailNovoRegisto).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'profissional', name: 'Profissional Teste' }))
+
+    const logRow = insertCalls.find(c => c.table === 'professional_email_log')
+    expect(logRow?.row).toEqual(expect.objectContaining({ professional_id: 'prof-after-test', step: 'welcome', status: 'sent' }))
   })
 })

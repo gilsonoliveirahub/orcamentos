@@ -110,6 +110,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .eq('professional_id', id)
     .order('created_at', { ascending: false })
 
+  const { data: emailLogRows } = await supabaseAdmin
+    .from('professional_email_log')
+    .select('id, step, status, reason, created_at')
+    .eq('professional_id', id)
+    .order('created_at', { ascending: false })
+
   const adminIds = Array.from(new Set((auditRows || []).map(r => r.admin_id).filter(Boolean)))
   let adminEmailById: Record<string, string> = {}
   if (adminIds.length > 0) {
@@ -144,6 +150,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       created_at: row.created_at,
       admin_email: adminEmailById[row.admin_id as string] || null,
       changes: row.changes,
+    })),
+    email_log: (emailLogRows || []).map(row => ({
+      id: row.id,
+      step: row.step,
+      status: row.status,
+      reason: row.reason,
+      created_at: row.created_at,
     })),
   })
 }

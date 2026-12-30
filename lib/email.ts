@@ -174,6 +174,102 @@ export async function emailBoasVindas({
   `))
 }
 
+// ── Funil pós-registo: Email 1 (dia 2, condicional) ───────────────────────────
+// Só é chamado por lib/professional-onboarding-funnel.ts quando pelo menos
+// um dos dois passos (link partilhado / preços configurados) ainda falta —
+// a decisão de enviar ou não já foi tomada antes de chegar aqui, esta
+// função só varia o texto consoante QUAL falta.
+export async function emailFunilLembrete({
+  name, email, slug, linkPartilhado, precosConfigurados,
+}: {
+  name: string; email: string; slug: string; linkPartilhado: boolean; precosConfigurados: boolean
+}) {
+  const faltaLink = !linkPartilhado
+  const faltaPrecos = !precosConfigurados
+  const passoFaltaTexto = faltaLink && faltaPrecos
+    ? 'partilhar o teu link e configurar os teus preços'
+    : faltaLink
+      ? 'partilhar o teu link'
+      : 'configurar os teus preços'
+
+  await sendEmail(email, `${name}, falta um passo para receberes pedidos`, wrap(`
+    <div style="background:linear-gradient(135deg,#6366f1,#8b5cf6);padding:24px 32px">
+      <h2 style="margin:0;color:#fff;font-size:20px">⚡ Falta um passo</h2>
+      <p style="margin:4px 0 0;color:rgba(255,255,255,0.7);font-size:14px">Para começares a receber pedidos de orçamento</p>
+    </div>
+    <div style="padding:24px 32px">
+      <p style="color:#94a3b8;margin:0 0 16px">Olá <strong style="color:#fff">${name}</strong>,</p>
+      <p style="color:#94a3b8;margin:0 0 24px">Ainda falta ${passoFaltaTexto} — sem isso, os pedidos de orçamento não chegam.</p>
+      <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:16px;margin:0 0 24px;text-align:center">
+        <p style="color:#64748b;font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px">O teu link pessoal</p>
+        <p style="color:#818cf8;font-size:16px;font-weight:bold;margin:0">${APP_URL}/p/${slug}</p>
+      </div>
+      ${faltaLink ? `<a href="${APP_URL}/p/${slug}"
+        style="display:inline-block;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px">
+        Partilhar o meu link →
+      </a>` : ''}
+      ${faltaPrecos ? `<a href="${APP_URL}/config"
+        style="display:inline-block;${faltaLink ? 'margin-left:12px;' : ''}background:rgba(255,255,255,0.08);color:white;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px;border:1px solid rgba(255,255,255,0.15)">
+        Configurar os meus preços →
+      </a>` : ''}
+    </div>
+  `))
+}
+
+// ── Funil pós-registo: Email 2 (dia 5) ────────────────────────────────────────
+export async function emailFunilTrialAcabar({
+  name, email, slug, dataFimTrial,
+}: {
+  name: string; email: string; slug: string; dataFimTrial: string
+}) {
+  await sendEmail(email, `O teu período experimental termina a ${dataFimTrial}`, wrap(`
+    <div style="background:linear-gradient(135deg,#f59e0b,#d97706);padding:24px 32px">
+      <h2 style="margin:0;color:#000;font-size:20px">⏳ O teu trial termina a ${dataFimTrial}</h2>
+    </div>
+    <div style="padding:24px 32px">
+      <p style="color:#94a3b8;margin:0 0 16px">Olá <strong style="color:#fff">${name}</strong>,</p>
+      <p style="color:#94a3b8;margin:0 0 20px">
+        Sem uma subscrição ativa, os pedidos pelo teu link pessoal deixam de desbloquear depois de ${dataFimTrial}.
+      </p>
+      <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:16px;margin:0 0 24px">
+        <p style="color:#64748b;font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px">O teu link pessoal</p>
+        <p style="color:#818cf8;font-size:15px;font-weight:bold;margin:0">${APP_URL}/p/${slug}</p>
+      </div>
+      <p style="color:#94a3b8;margin:0 0 24px">
+        Plano Starter: <strong style="color:#fff">29€/mês por 10 pedidos</strong> — 2,90€ por pedido, e cada pedido é exclusivo teu (nunca vendido a mais ninguém).
+      </p>
+      <a href="${APP_URL}/upgrade"
+        style="display:inline-block;background:linear-gradient(135deg,#f59e0b,#d97706);color:#000;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px">
+        Escolher plano →
+      </a>
+    </div>
+  `))
+}
+
+// ── Funil pós-registo: Email 3 (dia 7, último dia) ────────────────────────────
+export async function emailFunilUltimoDia({
+  name, email, slug,
+}: {
+  name: string; email: string; slug: string
+}) {
+  await sendEmail(email, `Hoje é o último dia do teu trial, ${name}`, wrap(`
+    <div style="background:linear-gradient(135deg,#ef4444,#f97316);padding:24px 32px">
+      <h2 style="margin:0;color:#fff;font-size:20px">⚠️ Hoje é o último dia do teu trial</h2>
+    </div>
+    <div style="padding:24px 32px">
+      <p style="color:#94a3b8;margin:0 0 20px">Olá <strong style="color:#fff">${name}</strong>, subscreve agora para não perderes pedidos pelo teu link pessoal.</p>
+      <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:16px;margin:0 0 24px">
+        <p style="color:#64748b;font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px">O teu link pessoal</p>
+        <p style="color:#818cf8;font-size:15px;font-weight:bold;margin:0">${APP_URL}/p/${slug}</p>
+      </div>
+      <a href="${APP_URL}/upgrade"
+        style="display:inline-block;background:linear-gradient(135deg,#ef4444,#f97316);color:white;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px">
+        Subscrever o Starter →
+      </a>
+    </div>
+  `))
+}
+
 // ── Trial a expirar ───────────────────────────────────────────────────────────
 export async function emailTrialAExpirar({
   name, email, slug, horasRestantes,

@@ -117,6 +117,10 @@ export default function ConfigPage() {
         phone: professional.phone,
         vat_regime: professional.vat_regime ?? null,
         vat_prices_include_tax: professional.vat_regime === 'tributavel' ? (professional.vat_prices_include_tax ?? null) : null,
+        // Usado pelo funil de onboarding (lib/professional-onboarding-funnel.ts)
+        // para saber se o profissional já configurou preços — sempre que
+        // guarda esta página, independentemente de ter mudado algum valor.
+        prices_updated_at: new Date().toISOString(),
       })
       .eq('id', professional.id)
 

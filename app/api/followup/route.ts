@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { emailFollowup, emailUpgradeNudge } from '@/lib/email'
 import { isPersonalLinkQuotaExhausted } from '@/lib/personal-link-limits'
+import { processProfessionalFunnel, type ProfessionalForFunnel } from '@/lib/professional-onboarding-funnel'
 
 export const dynamic = 'force-dynamic'
 
@@ -126,5 +127,24 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, sent: totalSent })
+  // Funil de emails pós-registo (brief 2026-12-30) — atrás de uma feature
+  // flag que por omissão fica desligada (ONBOARDING_FUNNEL_ENABLED=true só
+  // em produção depois de confirmação explícita da lista de envios). Sem a
+  // flag, calcula tudo na mesma (útil para a pré-visualização) mas nunca
+  // chama emailBoasVindas/emailFunilLembrete/etc nem escreve nada —
+  // onboardingFunnelProcessed fica a 0 para deixar isso visível na resposta.
+  let onboardingFunnelProcessed = 0
+  if (process.env.ONBOARDING_FUNNEL_ENABLED === 'true') {
+    const { data: profs } = await supabaseAdmin
+      .from('professionals')
+      .select('id, name, email, slug, plan, created_at, trial_ends_at, prices_updated_at')
+      .eq('active', true)
+
+    for (const prof of (profs || []) as ProfessionalForFunnel[]) {
+      await processProfessionalFunnel(prof)
+      onboardingFunnelProcessed++
+    }
+  }
+
+  return NextResponse.json({ ok: true, sent: totalSent, onboardingFunnelProcessed })
 }

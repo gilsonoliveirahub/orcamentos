@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import {
   LogOut, Loader2, ArrowLeft, Pencil, X, ToggleLeft, ToggleRight,
-  ExternalLink, TrendingUp, Euro, Clock, ShieldCheck, History,
+  ExternalLink, TrendingUp, Euro, Clock, ShieldCheck, History, Mail,
 } from 'lucide-react'
 import { ADMIN_PLAN_LABELS, type AdminPlanLabel } from '@/lib/admin-plan-label'
 import { Section, Field, Stat, fmtDate } from '@/components/admin/AdminFicha'
@@ -32,6 +32,7 @@ type Ficha = {
     faturacaoReal: number; ticketMedio: number; comValorCount: number
   }
   history: Array<{ id: string; created_at: string; admin_email: string | null; changes: Record<string, { before: unknown; after: unknown }> }>
+  email_log: Array<{ id: string; step: string; status: string; reason: string | null; created_at: string }>
 }
 
 type FieldChange = { before: unknown; after: unknown }
@@ -144,7 +145,7 @@ export default function AdminProfissionalFichaPage() {
     )
   }
 
-  const { professional: p, effective_plan, activity, performance, history } = ficha
+  const { professional: p, effective_plan, activity, performance, history, email_log: emailLog } = ficha
 
   return (
     <div className="min-h-screen" style={{ background: '#0a0c1a' }}>
@@ -249,6 +250,32 @@ export default function AdminProfissionalFichaPage() {
           </div>
           {performance.reliability.total === 0 && (
             <p className="text-xs text-gray-600 mt-3">Ainda sem leads decididos (fechados/perdidos) para calcular fiabilidade ou conversão.</p>
+          )}
+        </Section>
+
+        <Section title="Funil de emails pós-registo" icon={<Mail size={16} />}>
+          {emailLog.length === 0 ? (
+            <p className="text-sm text-gray-500">Nenhum email do funil registado para este profissional.</p>
+          ) : (
+            <div className="space-y-2">
+              {emailLog.map(e => {
+                const stepLabel: Record<string, string> = { welcome: 'Email 0 — Boas-vindas', day2: 'Email 1 — Dia 2', day5: 'Email 2 — Dia 5', day7: 'Email 3 — Dia 7' }
+                const statusColor: Record<string, string> = { sent: '#34d399', failed: '#f87171', skipped: '#64748b' }
+                const statusLabel: Record<string, string> = { sent: 'Enviado', failed: 'Falhou', skipped: 'Ignorado' }
+                return (
+                  <div key={e.id} className="flex items-center justify-between text-sm pb-2" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                    <div>
+                      <span className="text-gray-300">{stepLabel[e.step] || e.step}</span>
+                      {e.reason && <span className="text-gray-500 text-xs ml-2">({e.reason})</span>}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-semibold" style={{ color: statusColor[e.status] || '#94a3b8' }}>{statusLabel[e.status] || e.status}</span>
+                      <span className="text-xs text-gray-500">{new Date(e.created_at).toLocaleString('pt-PT')}</span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </Section>
 
