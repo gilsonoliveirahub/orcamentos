@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { LayoutDashboard, Users, UserRound, FileText, CreditCard, Store, Euro, BarChart3, Shield } from 'lucide-react'
+import { LayoutDashboard, Users, UserRound, FileText, CreditCard, Store, Euro, BarChart3, Shield, Mail } from 'lucide-react'
 import AdminGlobalSearch from './AdminGlobalSearch'
 
 // Navegação partilhada do CRM administrativo — as 9 áreas aprovadas.
@@ -9,6 +9,7 @@ import AdminGlobalSearch from './AdminGlobalSearch'
 const TABS = [
   { key: 'visao-geral', label: 'Visão geral', href: '/admin', icon: LayoutDashboard },
   { key: 'profissionais', label: 'Profissionais', href: '/admin/profissionais', icon: Users },
+  { key: 'emails', label: 'Emails enviados', href: '/admin/emails', icon: Mail },
   { key: 'clientes', label: 'Clientes', href: '/admin/clientes', icon: UserRound },
   { key: 'leads', label: 'Leads', href: '/admin/leads', icon: FileText },
   { key: 'subscricoes', label: 'Subscrições', href: '/admin/subscricoes', icon: CreditCard },
